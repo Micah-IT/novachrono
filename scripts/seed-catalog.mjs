@@ -29,6 +29,12 @@ const schema = schemaSource.match(/`([\s\S]*?)`/)?.[1];
 if (!schema) throw new Error("Impossible de lire SCHEMA depuis src/main/schema.ts");
 db.exec(schema);
 
+// Les bases créées avant l'ajout du type n'ont pas encore la colonne.
+const articleColumns = db.prepare("PRAGMA table_info(articles)").all();
+if (!articleColumns.some((column) => column.name === "kind")) {
+  db.exec("ALTER TABLE articles ADD COLUMN kind TEXT NOT NULL DEFAULT 'product'");
+}
+
 // --- Unités et types de conditionnement -------------------------------------
 
 const units = [
@@ -915,8 +921,22 @@ const articleIdByName = new Map(
   db.prepare("SELECT id, name FROM articles").all().map((row) => [row.name, row.id]),
 );
 
+const serviceCategories = new Set([
+  "Internet & Bureautique",
+  "Impression & Reprographie",
+  "Formation & Assistance",
+]);
+const serviceNames = new Set([
+  "Transfert MVola",
+  "Transfert Orange Money",
+  "Transfert Airtel Money",
+  "Paiement facture JIRAMA",
+  "Paiement facture Telma",
+]);
+
 const insertArticle = db.prepare(
-  "INSERT INTO articles (name, description, category_id, unit_id) VALUES (?, ?, ?, ?)",
+  `INSERT INTO articles (kind, name, description, category_id, unit_id)
+   VALUES (?, ?, ?, ?, ?)`,
 );
 const insertLevel = db.prepare(
   `INSERT INTO article_packaging
@@ -966,7 +986,11 @@ try {
       continue;
     }
 
-    const info = insertArticle.run(article.name, article.description, categoryId, unitId);
+    const kind =
+      serviceCategories.has(article.category) || serviceNames.has(article.name)
+        ? "service"
+        : "product";
+    const info = insertArticle.run(kind, article.name, article.description, categoryId, unitId);
     const articleId = Number(info.lastInsertRowid);
     articleIdByName.set(article.name, articleId);
     articlesInserted += 1;

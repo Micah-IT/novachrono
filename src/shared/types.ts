@@ -17,8 +17,11 @@ export interface Packaging {
   name: string;
 }
 
+export type ArticleKind = "product" | "service";
+
 export interface Article {
   id: number;
+  kind: ArticleKind;
   name: string;
   description: string | null;
   category_id: number | null;

@@ -25,6 +25,7 @@ export interface Field<T> {
   required?: boolean;
   readonly?: boolean;
   options?: () => Promise<Option[]>;
+  parse?: (raw: string) => unknown;
   default?: string | number;
   emptyLabel?: string;
   dependsOn?: Extract<keyof T, string>;
@@ -137,6 +138,7 @@ export function CrudPage<T extends { id: number }, C>({
   const currentPage = Math.min(page, pageCount);
   const start = (currentPage - 1) * pageSize;
   const visibleRows = sorted.slice(start, start + pageSize);
+  const tableMinWidth = Math.max(560, 152 + fields.length * 110);
 
   function open(row?: T): void {
     const next: Record<string, string> = {};
@@ -167,7 +169,9 @@ export function CrudPage<T extends { id: number }, C>({
           throw new Error(`Champ requis : ${field.label}`);
         }
         let value: unknown = raw || null;
-        if (field.kind === "number") {
+        if (field.parse) {
+          value = raw ? field.parse(raw) : null;
+        } else if (field.kind === "number") {
           value = raw ? Number(raw.replace(",", ".")) : null;
           if (value !== null && Number.isNaN(value)) {
             throw new Error(`Nombre invalide : ${field.label}`);
@@ -333,7 +337,7 @@ export function CrudPage<T extends { id: number }, C>({
 
       <div className="card">
         <div className="table-scroll">
-          <table>
+          <table style={{ minWidth: tableMinWidth }}>
             <thead>
               <tr>
                 {renderHeader("id", "ID")}
@@ -351,25 +355,27 @@ export function CrudPage<T extends { id: number }, C>({
                     </td>
                   ))}
                   <td className="actions">
-                    <button
-                      type="button"
-                      className="icon-action"
-                      title="Modifier"
-                      aria-label="Modifier"
-                      onClick={() => open(row)}
-                    >
-                      <Pencil size={16} />
-                    </button>
-                    <button
-                      type="button"
-                      className="icon-action danger"
-                      title="Supprimer"
-                      aria-label="Supprimer"
-                      disabled={busy}
-                      onClick={() => void remove(row)}
-                    >
-                      <Trash2 size={16} />
-                    </button>
+                    <div className="row-actions">
+                      <button
+                        type="button"
+                        className="icon-action"
+                        title="Modifier"
+                        aria-label="Modifier"
+                        onClick={() => open(row)}
+                      >
+                        <Pencil size={16} />
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-action danger"
+                        title="Supprimer"
+                        aria-label="Supprimer"
+                        disabled={busy}
+                        onClick={() => void remove(row)}
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}

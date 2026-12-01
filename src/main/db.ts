@@ -17,5 +17,11 @@ export function getDb(): DatabaseSync {
   database.exec("PRAGMA foreign_keys = ON");
   database.exec(SCHEMA);
 
+  // Les bases créées avant l'ajout du type n'ont pas encore la colonne.
+  const columns = database.prepare("PRAGMA table_info(articles)").all() as { name: string }[];
+  if (!columns.some((column) => column.name === "kind")) {
+    database.exec("ALTER TABLE articles ADD COLUMN kind TEXT NOT NULL DEFAULT 'product'");
+  }
+
   return database;
 }

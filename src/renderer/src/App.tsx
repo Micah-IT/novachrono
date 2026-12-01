@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type {
   Article,
+  ArticleKind,
   ArticlePackaging,
   Category,
   Packaging,
@@ -12,11 +13,16 @@ import { CrudPage, type Field, type Option } from "./components/CrudPage";
 type PageKey = "articles" | "categories" | "units" | "packaging" | "articlePackaging";
 
 const navigation: { key: PageKey; label: string }[] = [
-  { key: "articles", label: "Articles" },
+  { key: "articles", label: "Catalogue" },
   { key: "categories", label: "Catégories" },
   { key: "units", label: "Unités" },
   { key: "packaging", label: "Conditionnement" },
   { key: "articlePackaging", label: "Conditionnement imbriqué" },
+];
+
+const articleKindOptions = async (): Promise<Option[]> => [
+  { value: "product", label: "Produit" },
+  { value: "service", label: "Service" },
 ];
 
 const categoryOptions = async (): Promise<Option[]> =>
@@ -57,6 +63,15 @@ const parentPackagingOptions = async (): Promise<Option[]> => {
 };
 
 const articleFields: Field<Article>[] = [
+  {
+    key: "kind",
+    label: "Type",
+    kind: "select",
+    options: articleKindOptions,
+    required: true,
+    default: "product",
+    parse: (raw) => raw as ArticleKind,
+  },
   { key: "name", label: "Nom", required: true },
   { key: "description", label: "Description", kind: "textarea" },
   { key: "category_id", label: "Catégorie", kind: "select", options: categoryOptions },
@@ -159,8 +174,8 @@ export default function App() {
     return (
       <CrudPage
         key={current}
-        title="Articles"
-        subtitle="Nom, description, catégorie et unité"
+        title="Catalogue"
+        subtitle="Produits et services, catégorie et unité"
         resource={api.articles}
         fields={articleFields}
       />
@@ -172,7 +187,7 @@ export default function App() {
       <aside className="sidebar">
         <div className="brand">
           <strong>NovaChrono</strong>
-          <span>Gestion articles</span>
+          <span>Produits & services</span>
         </div>
         <div className="nav-label">CATALOGUE</div>
         <nav>
@@ -194,7 +209,7 @@ export default function App() {
         <header className="topbar">
           <div className="topbar-title">
             <strong>NovaChrono</strong>
-            <span>Articles • Catégories • Unités • Conditionnement</span>
+            <span>Produits • Services • Catégories • Unités</span>
           </div>
           <div className="page-spacer" />
           <span className="badge">Base locale</span>

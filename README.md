@@ -24,8 +24,10 @@ npm run dev
 
 Le catalogue se recherche, se trie en cliquant sur un en-tête de colonne
 (ascendant → descendant → aucun tri) et se parcourt par pages de 10, 25 ou 50
-lignes. L'interface s'adapte à la taille de la fenêtre ; les tableaux larges
-défilent horizontalement avec l'ID et les actions maintenus visibles.
+lignes. Chaque entrée porte un type **Produit** ou **Service**. L'interface
+s'adapte à la taille de la fenêtre ; les tableaux larges
+défilent horizontalement avec l'ID et les actions maintenus visibles. La
+fenêtre ne descend pas sous 600 × 900 px (tablette 7" en portrait).
 
 ## Catalogue de démonstration
 

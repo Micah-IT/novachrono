@@ -8,6 +8,8 @@ function createWindow(): void {
   const window = new BrowserWindow({
     width: 1280,
     height: 800,
+    minWidth: 600,
+    minHeight: 900,
     show: false,
     webPreferences: {
       preload: join(__dirname, "../preload/index.mjs"),

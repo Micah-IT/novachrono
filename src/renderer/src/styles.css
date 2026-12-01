@@ -1,5 +1,6 @@
 :root {
   font-family: "Lato", "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-weight: 400;
   color: #111827;
   background: #f5f7fb;
   font-synthesis: none;
@@ -62,6 +63,7 @@ button:focus-visible {
 
 .brand strong {
   font-size: 21px;
+  font-weight: 700;
   letter-spacing: -0.02em;
 }
 
@@ -142,6 +144,7 @@ button:focus-visible {
 
 .topbar-title strong {
   font-size: 18px;
+  font-weight: 700;
 }
 
 .topbar-title span {
@@ -157,6 +160,7 @@ button:focus-visible {
   border-radius: 999px;
   padding: 6px 12px;
   font-size: 12px;
+  font-weight: 700;
   color: #6b7280;
   white-space: nowrap;
 }
@@ -192,6 +196,7 @@ button:focus-visible {
 .page-heading h1 {
   margin: 0;
   font-size: 23px;
+  font-weight: 700;
   line-height: 1.2;
   letter-spacing: -0.02em;
 }
@@ -259,6 +264,7 @@ button:disabled {
   border: 1px solid #fecaca;
   border-radius: 10px;
   padding: 10px 12px;
+  font-weight: 700;
   color: #b91c1c;
   background: #fef2f2;
   font-size: 13px;
@@ -285,7 +291,7 @@ button:disabled {
 
 table {
   width: 100%;
-  min-width: 900px;
+  min-width: 0;
   border-collapse: separate;
   border-spacing: 0;
   table-layout: auto;
@@ -319,6 +325,11 @@ td:first-child {
   position: sticky;
   left: 0;
   z-index: 2;
+  width: 56px;
+  min-width: 56px;
+  max-width: 56px;
+  padding-left: 10px;
+  padding-right: 10px;
   background: #ffffff;
   box-shadow: 1px 0 0 #e5e7eb;
 }
@@ -333,6 +344,11 @@ td.actions {
   position: sticky;
   right: 0;
   z-index: 2;
+  width: 96px;
+  min-width: 96px;
+  max-width: 96px;
+  padding-left: 10px;
+  padding-right: 10px;
   background: #ffffff;
   box-shadow: -1px 0 0 #e5e7eb;
 }
@@ -350,8 +366,9 @@ td {
   font-size: 13px;
 }
 
-td.actions {
+.row-actions {
   display: flex;
+  justify-content: flex-end;
   gap: 6px;
 }
 
@@ -407,17 +424,20 @@ th[aria-sort="descending"] .sort-button svg {
 .pagination-info {
   flex: 1 1 auto;
   min-width: 0;
+  font-weight: 700;
 }
 
 .page-size {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  font-weight: 700;
   white-space: nowrap;
 }
 
 .page-size select {
   height: 30px;
+  font-weight: 400;
   border: 1px solid #e5e7eb;
   border-radius: 8px;
   padding: 0 6px;
@@ -453,6 +473,7 @@ th[aria-sort="descending"] .sort-button svg {
 
 .page-label {
   min-width: 78px;
+  font-weight: 700;
   text-align: center;
 }
 
@@ -531,6 +552,7 @@ td.empty {
 .modal-header h2 {
   margin: 0;
   font-size: 17px;
+  font-weight: 700;
 }
 
 .icon-button {
@@ -538,6 +560,7 @@ td.empty {
   height: 30px;
   border: 0;
   border-radius: 8px;
+  font-weight: 700;
   background: #f3f4f6;
   cursor: pointer;
   font-size: 20px;
@@ -567,6 +590,10 @@ td.empty {
   gap: 6px;
   font-size: 13px;
   color: #374151;
+}
+
+.form label > span {
+  font-weight: 700;
 }
 
 .form input,
@@ -747,5 +774,18 @@ td.empty {
   th,
   td {
     padding: 10px 12px;
+  }
+
+  th:first-child,
+  td:first-child,
+  th:last-child,
+  td.actions {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+
+  .icon-action {
+    width: 30px;
+    height: 30px;
   }
 }

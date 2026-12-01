@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS packaging (
 
 CREATE TABLE IF NOT EXISTS articles (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL DEFAULT 'product' CHECK (kind IN ('product', 'service')),
   name TEXT NOT NULL,
   description TEXT,
   category_id INTEGER REFERENCES article_categories(id) ON DELETE SET NULL,
