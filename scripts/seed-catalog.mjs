@@ -34,6 +34,10 @@ const articleColumns = db.prepare("PRAGMA table_info(articles)").all();
 if (!articleColumns.some((column) => column.name === "kind")) {
   db.exec("ALTER TABLE articles ADD COLUMN kind TEXT NOT NULL DEFAULT 'product'");
 }
+if (!articleColumns.some((column) => column.name === "stockable")) {
+  db.exec("ALTER TABLE articles ADD COLUMN stockable INTEGER NOT NULL DEFAULT 0");
+  db.exec("UPDATE articles SET stockable = 1 WHERE kind = 'product'");
+}
 
 // --- Unités et types de conditionnement -------------------------------------
 
@@ -935,8 +939,8 @@ const serviceNames = new Set([
 ]);
 
 const insertArticle = db.prepare(
-  `INSERT INTO articles (kind, name, description, category_id, unit_id)
-   VALUES (?, ?, ?, ?, ?)`,
+  `INSERT INTO articles (kind, stockable, name, description, category_id, unit_id)
+   VALUES (?, ?, ?, ?, ?, ?)`,
 );
 const insertLevel = db.prepare(
   `INSERT INTO article_packaging
@@ -990,7 +994,15 @@ try {
       serviceCategories.has(article.category) || serviceNames.has(article.name)
         ? "service"
         : "product";
-    const info = insertArticle.run(kind, article.name, article.description, categoryId, unitId);
+    const stockable = kind === "product" ? 1 : 0;
+    const info = insertArticle.run(
+      kind,
+      stockable,
+      article.name,
+      article.description,
+      categoryId,
+      unitId,
+    );
     const articleId = Number(info.lastInsertRowid);
     articleIdByName.set(article.name, articleId);
     articlesInserted += 1;

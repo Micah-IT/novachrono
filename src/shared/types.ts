@@ -22,6 +22,7 @@ export type ArticleKind = "product" | "service";
 export interface Article {
   id: number;
   kind: ArticleKind;
+  stockable: 0 | 1;
   name: string;
   description: string | null;
   category_id: number | null;

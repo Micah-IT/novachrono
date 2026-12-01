@@ -611,6 +611,13 @@ td.empty {
   resize: vertical;
 }
 
+.form input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  accent-color: #2563eb;
+}
+
 .form input:focus,
 .form select:focus,
 .form textarea:focus {

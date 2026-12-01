@@ -21,7 +21,7 @@ export interface Option {
 export interface Field<T> {
   key: Extract<keyof T, string>;
   label: string;
-  kind?: "text" | "number" | "select" | "textarea";
+  kind?: "text" | "number" | "select" | "textarea" | "checkbox";
   required?: boolean;
   readonly?: boolean;
   options?: () => Promise<Option[]>;
@@ -145,7 +145,14 @@ export function CrudPage<T extends { id: number }, C>({
     for (const field of fields) {
       if (field.readonly) continue;
       const value = row ? row[field.key] : field.default;
-      next[field.key] = value === null || value === undefined ? "" : String(value);
+      next[field.key] =
+        field.kind === "checkbox"
+          ? value === true || value === 1 || value === "1"
+            ? "1"
+            : ""
+          : value === null || value === undefined
+            ? ""
+            : String(value);
     }
     setDraft(next);
     setEditing(row ?? null);
@@ -169,7 +176,9 @@ export function CrudPage<T extends { id: number }, C>({
           throw new Error(`Champ requis : ${field.label}`);
         }
         let value: unknown = raw || null;
-        if (field.parse) {
+        if (field.kind === "checkbox") {
+          value = raw ? 1 : 0;
+        } else if (field.parse) {
           value = raw ? field.parse(raw) : null;
         } else if (field.kind === "number") {
           value = raw ? Number(raw.replace(",", ".")) : null;
@@ -231,6 +240,9 @@ export function CrudPage<T extends { id: number }, C>({
 
   function display(field: Field<T>, row: T): string {
     const value = row[field.key];
+    if (field.kind === "checkbox") {
+      return value ? "Oui" : "Non";
+    }
     if (field.options) {
       const match = options[field.key]?.find((item) => item.value === String(value));
       return match?.label ?? "—";
@@ -282,6 +294,16 @@ export function CrudPage<T extends { id: number }, C>({
         }
         return updated;
       });
+
+    if (field.kind === "checkbox") {
+      return (
+        <input
+          type="checkbox"
+          checked={value === "1"}
+          onChange={(event) => onChange(event.target.checked ? "1" : "")}
+        />
+      );
+    }
 
     if (field.options) {
       const visible = getVisibleOptions(field);

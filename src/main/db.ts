@@ -22,6 +22,10 @@ export function getDb(): DatabaseSync {
   if (!columns.some((column) => column.name === "kind")) {
     database.exec("ALTER TABLE articles ADD COLUMN kind TEXT NOT NULL DEFAULT 'product'");
   }
+  if (!columns.some((column) => column.name === "stockable")) {
+    database.exec("ALTER TABLE articles ADD COLUMN stockable INTEGER NOT NULL DEFAULT 0");
+    database.exec("UPDATE articles SET stockable = 1 WHERE kind = 'product'");
+  }
 
   return database;
 }

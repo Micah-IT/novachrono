@@ -72,6 +72,7 @@ const articleFields: Field<Article>[] = [
     default: "product",
     parse: (raw) => raw as ArticleKind,
   },
+  { key: "stockable", label: "Suivi stock", kind: "checkbox", default: 0 },
   { key: "name", label: "Nom", required: true },
   { key: "description", label: "Description", kind: "textarea" },
   { key: "category_id", label: "Catégorie", kind: "select", options: categoryOptions },
@@ -175,7 +176,7 @@ export default function App() {
       <CrudPage
         key={current}
         title="Catalogue"
-        subtitle="Produits et services, catégorie et unité"
+        subtitle="Produits et services, suivi stock, catégorie et unité"
         resource={api.articles}
         fields={articleFields}
       />
