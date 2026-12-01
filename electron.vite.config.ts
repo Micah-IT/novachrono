@@ -16,11 +16,6 @@ export default defineConfig({
   renderer: {
     root: "src/renderer",
     plugins: [react()],
-    resolve: {
-      alias: {
-        ...sharedAlias,
-        "@renderer": resolve("src/renderer/src"),
-      },
-    },
+    resolve: { alias: sharedAlias },
   },
 });

@@ -9,7 +9,6 @@
     "esModuleInterop": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "resolveJsonModule": true,
     "paths": {
       "@shared/*": ["./src/shared/*"]
     }

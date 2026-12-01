@@ -1,5 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  ChevronLeft,
+  ChevronRight,
+  Pencil,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import type { Resource } from "@shared/types";
 import { Modal } from "./Modal";
 
@@ -22,6 +31,31 @@ export interface Field<T> {
   excludeSelf?: boolean;
 }
 
+type SortKey<T> = Extract<keyof T, string>;
+type SortDirection = "asc" | "desc";
+
+interface SortState<T> {
+  key: SortKey<T>;
+  direction: SortDirection;
+}
+
+const PAGE_SIZES = [10, 25, 50] as const;
+
+function isEmpty(value: unknown): boolean {
+  return value === null || value === undefined || value === "";
+}
+
+function compareValues(a: unknown, b: unknown): number {
+  const emptyA = isEmpty(a);
+  const emptyB = isEmpty(b);
+  if (emptyA || emptyB) {
+    if (emptyA && emptyB) return 0;
+    return emptyA ? 1 : -1; // Les valeurs vides restent toujours en fin.
+  }
+  if (typeof a === "number" && typeof b === "number") return a - b;
+  return String(a).localeCompare(String(b), "fr", { numeric: true, sensitivity: "base" });
+}
+
 interface CrudPageProps<T extends { id: number }, C> {
   title: string;
   subtitle: string;
@@ -38,6 +72,9 @@ export function CrudPage<T extends { id: number }, C>({
   const [rows, setRows] = useState<T[]>([]);
   const [options, setOptions] = useState<Record<string, Option[]>>({});
   const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<SortState<T> | null>(null);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(PAGE_SIZES[0]);
   const [editing, setEditing] = useState<T | null | undefined>(undefined);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
@@ -62,6 +99,10 @@ export function CrudPage<T extends { id: number }, C>({
     void load().catch((reason: unknown) => setError(String(reason)));
   }, []);
 
+  useEffect(() => {
+    setPage(1);
+  }, [search, sort, pageSize, rows.length]);
+
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
     if (!query) return rows;
@@ -71,6 +112,31 @@ export function CrudPage<T extends { id: number }, C>({
       ),
     );
   }, [rows, search, fields, options]);
+
+  const sorted = useMemo(() => {
+    if (!sort) return filtered;
+    const field = fields.find((item) => item.key === sort.key);
+    const valueOf = (row: T): unknown => {
+      if (sort.key === "id") return row.id;
+      if (field?.options) return display(field, row);
+      return row[sort.key];
+    };
+    const direction = sort.direction === "asc" ? 1 : -1;
+
+    return [...filtered].sort((a, b) => {
+      const valueA = valueOf(a);
+      const valueB = valueOf(b);
+      const comparison = compareValues(valueA, valueB);
+      if (comparison === 0) return a.id - b.id;
+      if (isEmpty(valueA) || isEmpty(valueB)) return comparison;
+      return comparison * direction;
+    });
+  }, [filtered, fields, options, sort]);
+
+  const pageCount = Math.max(1, Math.ceil(sorted.length / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const start = (currentPage - 1) * pageSize;
+  const visibleRows = sorted.slice(start, start + pageSize);
 
   function open(row?: T): void {
     const next: Record<string, string> = {};
@@ -140,6 +206,14 @@ export function CrudPage<T extends { id: number }, C>({
     }
   }
 
+  function toggleSort(key: SortKey<T>): void {
+    setSort((current) => {
+      if (!current || current.key !== key) return { key, direction: "asc" };
+      if (current.direction === "asc") return { key, direction: "desc" };
+      return null;
+    });
+  }
+
   function getVisibleOptions(field: Field<T>): Option[] {
     const all = options[field.key] ?? [];
     return all.filter((option) => {
@@ -159,6 +233,38 @@ export function CrudPage<T extends { id: number }, C>({
     }
     if (value === null || value === undefined || value === "") return "—";
     return String(value);
+  }
+
+  function renderHeader(key: string, label: string) {
+    const sortKey = key as SortKey<T>;
+    const Icon = sort && sort.key === sortKey
+      ? sort.direction === "asc"
+        ? ArrowUp
+        : ArrowDown
+      : ArrowUpDown;
+
+    return (
+      <th
+        key={key}
+        aria-sort={
+          sort && sort.key === sortKey
+            ? sort.direction === "asc"
+              ? "ascending"
+              : "descending"
+            : "none"
+        }
+      >
+        <button
+          type="button"
+          className="sort-button"
+          title={`Trier par ${label}`}
+          onClick={() => toggleSort(sortKey)}
+        >
+          <span>{label}</span>
+          <Icon size={13} aria-hidden="true" />
+        </button>
+      </th>
+    );
   }
 
   function renderInput(field: Field<T>) {
@@ -230,15 +336,13 @@ export function CrudPage<T extends { id: number }, C>({
           <table>
             <thead>
               <tr>
-                <th>ID</th>
-                {fields.map((field) => (
-                  <th key={field.key}>{field.label}</th>
-                ))}
+                {renderHeader("id", "ID")}
+                {fields.map((field) => renderHeader(field.key, field.label))}
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {filtered.map((row) => (
+              {visibleRows.map((row) => (
                 <tr key={row.id}>
                   <td>{row.id}</td>
                   {fields.map((field) => (
@@ -269,7 +373,7 @@ export function CrudPage<T extends { id: number }, C>({
                   </td>
                 </tr>
               ))}
-              {filtered.length === 0 && (
+              {visibleRows.length === 0 && (
                 <tr>
                   <td className="empty" colSpan={fields.length + 2}>
                     Aucune donnée
@@ -278,6 +382,49 @@ export function CrudPage<T extends { id: number }, C>({
               )}
             </tbody>
           </table>
+        </div>
+        <div className="table-footer">
+          <span className="pagination-info">
+            {sorted.length === 0
+              ? "Aucun résultat"
+              : `${start + 1}–${Math.min(start + pageSize, sorted.length)} sur ${sorted.length}`}
+          </span>
+          <label className="page-size">
+            Lignes par page
+            <select
+              value={pageSize}
+              onChange={(event) => setPageSize(Number(event.target.value))}
+            >
+              {PAGE_SIZES.map((size) => (
+                <option key={size} value={size}>
+                  {size}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="pagination-controls">
+            <button
+              type="button"
+              className="page-button"
+              aria-label="Page précédente"
+              disabled={currentPage <= 1}
+              onClick={() => setPage(currentPage - 1)}
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <span className="page-label" aria-live="polite">
+              Page {currentPage} / {pageCount}
+            </span>
+            <button
+              type="button"
+              className="page-button"
+              aria-label="Page suivante"
+              disabled={currentPage >= pageCount}
+              onClick={() => setPage(currentPage + 1)}
+            >
+              <ChevronRight size={16} />
+            </button>
+          </div>
         </div>
       </div>
 

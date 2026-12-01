@@ -20,6 +20,13 @@ Aucun module SQLite natif : le projet utilise `node:sqlite`, intégré à Electr
 npm run dev
 ```
 
+## Interface
+
+Le catalogue se recherche, se trie en cliquant sur un en-tête de colonne
+(ascendant → descendant → aucun tri) et se parcourt par pages de 10, 25 ou 50
+lignes. L'interface s'adapte à la taille de la fenêtre ; les tableaux larges
+défilent horizontalement avec l'ID et les actions maintenus visibles.
+
 ## Catalogue de démonstration
 
 Un catalogue de cybercafé multiservice (Madagascar) peut être chargé dans la base :

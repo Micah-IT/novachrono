@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 
-export function computeFactor(
+function computeFactor(
   db: DatabaseSync,
   id: number,
   seen: Set<number> = new Set(),

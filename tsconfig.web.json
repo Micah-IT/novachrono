@@ -10,8 +10,7 @@
     "noEmit": true,
     "types": ["vite/client"],
     "paths": {
-      "@shared/*": ["./src/shared/*"],
-      "@renderer/*": ["./src/renderer/src/*"]
+      "@shared/*": ["./src/shared/*"]
     }
   },
   "include": [
