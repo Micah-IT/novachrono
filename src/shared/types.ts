@@ -23,6 +23,8 @@ export interface Article {
   id: number;
   kind: ArticleKind;
   stockable: 0 | 1;
+  unit_price: number;
+  min_stock: number;
   name: string;
   description: string | null;
   category_id: number | null;

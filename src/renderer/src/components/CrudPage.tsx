@@ -26,10 +26,12 @@ export interface Field<T> {
   readonly?: boolean;
   options?: () => Promise<Option[]>;
   parse?: (raw: string) => unknown;
+  format?: (value: unknown) => string;
   default?: string | number;
   emptyLabel?: string;
   dependsOn?: Extract<keyof T, string>;
   excludeSelf?: boolean;
+  excludeDescendants?: Extract<keyof T, string>;
 }
 
 type SortKey<T> = Extract<keyof T, string>;
@@ -107,11 +109,18 @@ export function CrudPage<T extends { id: number }, C>({
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
     if (!query) return rows;
-    return rows.filter((row) =>
-      [String(row.id), ...fields.map((field) => display(field, row))].some((text) =>
-        text.toLowerCase().includes(query),
-      ),
-    );
+    return rows.filter((row) => {
+      const values = [
+        String(row.id),
+        ...fields.flatMap((field) => {
+          const raw = row[field.key];
+          return isEmpty(raw)
+            ? [display(field, row)]
+            : [display(field, row), String(raw)];
+        }),
+      ];
+      return values.some((text) => text.toLowerCase().includes(query));
+    });
   }, [rows, search, fields, options]);
 
   const sorted = useMemo(() => {
@@ -229,8 +238,34 @@ export function CrudPage<T extends { id: number }, C>({
 
   function getVisibleOptions(field: Field<T>): Option[] {
     const all = options[field.key] ?? [];
+    const excluded = new Set<string>();
+
+    if (editing) {
+      if (field.excludeSelf) excluded.add(String(editing.id));
+      if (field.excludeDescendants) {
+        const parentKey = field.excludeDescendants;
+        excluded.add(String(editing.id));
+        let found = true;
+        while (found) {
+          found = false;
+          for (const row of rows) {
+            const parentId = row[parentKey];
+            if (
+              parentId !== null &&
+              parentId !== undefined &&
+              excluded.has(String(parentId)) &&
+              !excluded.has(String(row.id))
+            ) {
+              excluded.add(String(row.id));
+              found = true;
+            }
+          }
+        }
+      }
+    }
+
     return all.filter((option) => {
-      if (field.excludeSelf && editing && option.value === String(editing.id)) return false;
+      if (excluded.has(option.value)) return false;
       if (!field.dependsOn) return true;
       const depValue = draft[field.dependsOn];
       if (!depValue) return false;
@@ -247,7 +282,8 @@ export function CrudPage<T extends { id: number }, C>({
       const match = options[field.key]?.find((item) => item.value === String(value));
       return match?.label ?? "—";
     }
-    if (value === null || value === undefined || value === "") return "—";
+    if (isEmpty(value)) return "—";
+    if (field.format) return field.format(value);
     return String(value);
   }
 

@@ -9,7 +9,7 @@ function createWindow(): void {
     width: 1280,
     height: 800,
     minWidth: 600,
-    minHeight: 900,
+    minHeight: 600,
     show: false,
     webPreferences: {
       preload: join(__dirname, "../preload/index.mjs"),

@@ -20,6 +20,8 @@ const navigation: { key: PageKey; label: string }[] = [
   { key: "articlePackaging", label: "Conditionnement imbriqué" },
 ];
 
+const priceFormatter = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
+
 const articleKindOptions = async (): Promise<Option[]> => [
   { value: "product", label: "Produit" },
   { value: "service", label: "Service" },
@@ -63,6 +65,7 @@ const parentPackagingOptions = async (): Promise<Option[]> => {
 };
 
 const articleFields: Field<Article>[] = [
+  { key: "name", label: "Nom", required: true },
   {
     key: "kind",
     label: "Type",
@@ -72,11 +75,24 @@ const articleFields: Field<Article>[] = [
     default: "product",
     parse: (raw) => raw as ArticleKind,
   },
-  { key: "stockable", label: "Suivi stock", kind: "checkbox", default: 0 },
-  { key: "name", label: "Nom", required: true },
-  { key: "description", label: "Description", kind: "textarea" },
   { key: "category_id", label: "Catégorie", kind: "select", options: categoryOptions },
   { key: "unit_id", label: "Unité", kind: "select", options: unitOptions },
+  {
+    key: "unit_price",
+    label: "Prix unitaire (Ar)",
+    kind: "number",
+    default: 0,
+    format: (value) => `${priceFormatter.format(Number(value))} Ar`,
+  },
+  { key: "stockable", label: "Suivi stock", kind: "checkbox", default: 0 },
+  {
+    key: "min_stock",
+    label: "Seuil minimum",
+    kind: "number",
+    default: 0,
+    format: (value) => priceFormatter.format(Number(value)),
+  },
+  { key: "description", label: "Description", kind: "textarea" },
 ];
 
 const categoryFields: Field<Category>[] = [
@@ -113,6 +129,7 @@ const articlePackagingFields: Field<ArticlePackaging>[] = [
     emptyLabel: "Racine (unité de base)",
     dependsOn: "article_id",
     excludeSelf: true,
+    excludeDescendants: "parent_id",
   },
   {
     key: "quantity_per_parent",

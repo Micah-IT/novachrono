@@ -22,6 +22,8 @@ CREATE TABLE IF NOT EXISTS articles (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   kind TEXT NOT NULL DEFAULT 'product' CHECK (kind IN ('product', 'service')),
   stockable INTEGER NOT NULL DEFAULT 0 CHECK (stockable IN (0, 1)),
+  unit_price REAL NOT NULL DEFAULT 0 CHECK (unit_price >= 0),
+  min_stock REAL NOT NULL DEFAULT 0 CHECK (min_stock >= 0),
   name TEXT NOT NULL,
   description TEXT,
   category_id INTEGER REFERENCES article_categories(id) ON DELETE SET NULL,

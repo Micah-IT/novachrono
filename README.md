@@ -24,11 +24,12 @@ npm run dev
 
 Le catalogue se recherche, se trie en cliquant sur un en-tête de colonne
 (ascendant → descendant → aucun tri) et se parcourt par pages de 10, 25 ou 50
-lignes. Chaque entrée porte un type **Produit** ou **Service** et un indicateur
-**Suivi stock**. L'interface
-s'adapte à la taille de la fenêtre ; les tableaux larges
-défilent horizontalement avec l'ID et les actions maintenus visibles. La
-fenêtre ne descend pas sous 600 × 900 px (tablette 7" en portrait).
+lignes. Chaque entrée porte un type **Produit** ou **Service**, un prix
+unitaire de vente en Ariary et un seuil minimum de stock. L'interface s'adapte à
+la taille de la fenêtre ; les tableaux larges défilent horizontalement avec
+l'ID et les actions maintenus visibles. La fenêtre ne descend pas sous
+600 × 600 px. Le parent d'un niveau est limité à l'article courant et exclut le
+niveau lui-même ainsi que ses descendants : les cycles sont impossibles.
 
 ## Catalogue de démonstration
 
@@ -39,7 +40,9 @@ npm run seed
 ```
 
 Le script est idempotent : il ajoute les articles manquants sans toucher aux
-articles existants. Pour repartir du catalogue de démonstration :
+articles existants. Les tarifs indicatifs des descriptions alimentent le prix
+unitaire ; le seuil de stock est fixé à 5 pour les produits. Pour repartir du
+catalogue de démonstration :
 
 ```powershell
 npm run seed:reset

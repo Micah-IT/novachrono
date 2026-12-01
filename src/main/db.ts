@@ -26,6 +26,12 @@ export function getDb(): DatabaseSync {
     database.exec("ALTER TABLE articles ADD COLUMN stockable INTEGER NOT NULL DEFAULT 0");
     database.exec("UPDATE articles SET stockable = 1 WHERE kind = 'product'");
   }
+  if (!columns.some((column) => column.name === "unit_price")) {
+    database.exec("ALTER TABLE articles ADD COLUMN unit_price REAL NOT NULL DEFAULT 0");
+  }
+  if (!columns.some((column) => column.name === "min_stock")) {
+    database.exec("ALTER TABLE articles ADD COLUMN min_stock REAL NOT NULL DEFAULT 0");
+  }
 
   return database;
 }

@@ -38,6 +38,12 @@ if (!articleColumns.some((column) => column.name === "stockable")) {
   db.exec("ALTER TABLE articles ADD COLUMN stockable INTEGER NOT NULL DEFAULT 0");
   db.exec("UPDATE articles SET stockable = 1 WHERE kind = 'product'");
 }
+if (!articleColumns.some((column) => column.name === "unit_price")) {
+  db.exec("ALTER TABLE articles ADD COLUMN unit_price REAL NOT NULL DEFAULT 0");
+}
+if (!articleColumns.some((column) => column.name === "min_stock")) {
+  db.exec("ALTER TABLE articles ADD COLUMN min_stock REAL NOT NULL DEFAULT 0");
+}
 
 // --- Unités et types de conditionnement -------------------------------------
 
@@ -939,8 +945,8 @@ const serviceNames = new Set([
 ]);
 
 const insertArticle = db.prepare(
-  `INSERT INTO articles (kind, stockable, name, description, category_id, unit_id)
-   VALUES (?, ?, ?, ?, ?, ?)`,
+  `INSERT INTO articles (kind, stockable, unit_price, min_stock, name, description, category_id, unit_id)
+   VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 );
 const insertLevel = db.prepare(
   `INSERT INTO article_packaging
@@ -995,9 +1001,15 @@ try {
         ? "service"
         : "product";
     const stockable = kind === "product" ? 1 : 0;
+    // Le tarif indicatif est repris de la description pour le catalogue de démo.
+    const priceMatch = article.description?.match(/(\d[\d\s]*)\s*Ar/i);
+    const unitPrice = priceMatch ? Number(priceMatch[1].replace(/\s/g, "")) : 0;
+    const minStock = kind === "product" ? 5 : 0;
     const info = insertArticle.run(
       kind,
       stockable,
+      unitPrice,
+      minStock,
       article.name,
       article.description,
       categoryId,

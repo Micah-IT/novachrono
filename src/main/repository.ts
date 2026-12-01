@@ -58,6 +58,32 @@ function erase(table: string, id: number): void {
   run(`DELETE FROM ${table} WHERE id = ?`, id);
 }
 
+function assertValidParent(
+  articleId: number,
+  parentId: number | null,
+  currentId?: number,
+): void {
+  if (parentId === null) return;
+
+  const parent = getById<ArticlePackaging>("article_packaging", parentId);
+  if (parent.article_id !== articleId) {
+    throw new Error("Le niveau parent doit appartenir au même article.");
+  }
+
+  let cursor: number | null = parentId;
+  const seen = new Set<number>();
+  while (cursor !== null) {
+    if (currentId !== undefined && cursor === currentId) {
+      throw new Error("Cycle détecté : un niveau ne peut pas être parent de lui-même.");
+    }
+    if (seen.has(cursor)) {
+      throw new Error("Cycle détecté dans le conditionnement.");
+    }
+    seen.add(cursor);
+    cursor = getById<ArticlePackaging>("article_packaging", cursor).parent_id;
+  }
+}
+
 export const repository = {
   categories: {
     list: () => all<Category>("SELECT * FROM article_categories ORDER BY name"),
@@ -97,6 +123,7 @@ export const repository = {
         "SELECT * FROM article_packaging ORDER BY article_id, id DESC",
       ),
     create: (data: NewArticlePackaging) => {
+      assertValidParent(data.article_id, data.parent_id ?? null);
       const row = insert<ArticlePackaging>("article_packaging", {
         ...data,
         base_unit_factor: data.quantity_per_parent ?? 1,
@@ -105,9 +132,22 @@ export const repository = {
       return getById<ArticlePackaging>("article_packaging", row.id);
     },
     update: (id: number, data: Partial<NewArticlePackaging>) => {
+      const db = getDb();
       const before = getById<ArticlePackaging>("article_packaging", id);
+      const nextArticleId =
+        data.article_id !== undefined ? data.article_id : before.article_id;
+      const nextParentId =
+        data.parent_id !== undefined ? data.parent_id : before.parent_id;
+      if (nextArticleId !== before.article_id) {
+        const children = db
+          .prepare("SELECT COUNT(*) AS n FROM article_packaging WHERE parent_id = ?")
+          .get(id) as { n: number };
+        if (children.n > 0) {
+          throw new Error("Déplacez d'abord les niveaux enfants avant de changer d'article.");
+        }
+      }
+      assertValidParent(nextArticleId, nextParentId, id);
       change("article_packaging", id, data as Record<string, unknown>);
-      const nextArticleId = data.article_id ?? before.article_id;
       if (nextArticleId !== before.article_id) {
         recalculateArticlePackaging(getDb(), before.article_id);
       }
