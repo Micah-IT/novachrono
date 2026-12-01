@@ -1,0 +1,11 @@
+appId: com.novachrono.app
+productName: NovaChrono
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/**/*
+  - package.json
+win:
+  target: nsis
+  artifactName: NovaChrono-Setup-${version}.${ext}

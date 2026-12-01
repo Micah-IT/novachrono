@@ -1,0 +1,10 @@
+node_modules/
+dist/
+out/
+*.log
+.DS_Store
+*.tsbuildinfo
+*.db
+*.db-shm
+*.db-wal
+.env

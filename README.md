@@ -1,0 +1,62 @@
+# NovaChrono
+
+Application desktop **Electron + Vite + React + TypeScript + SQLite**.
+
+## Node
+
+Node.js **>= 22.12** recommandé. Actuellement testé avec Node **26.x LTS**.
+
+## Installer
+
+```powershell
+npm install
+```
+
+Aucun module SQLite natif : le projet utilise `node:sqlite`, intégré à Electron 45.
+
+## Lancer
+
+```powershell
+npm run dev
+```
+
+## Catalogue de démonstration
+
+Un catalogue de cybercafé multiservice (Madagascar) peut être chargé dans la base :
+
+```powershell
+npm run seed
+```
+
+Le script est idempotent : il ajoute les articles manquants sans toucher aux
+articles existants. Pour repartir du catalogue de démonstration :
+
+```powershell
+npm run seed:reset
+```
+
+`seed:reset` supprime tous les articles, leurs conditionnements et les catégories
+du catalogue avant de les recréer. Les autres catégories sont conservées.
+
+## Vider la base
+
+```powershell
+npm run db:clear
+```
+
+Une sauvegarde `novachrono-<date>.db` est créée dans
+`%APPDATA%\NovaChrono\data\backups` avant la suppression. Toutes les tables sont
+vidées, y compris les unités et les conditionnements. La base reste vide au
+démarrage suivant.
+
+## Build Windows
+
+```powershell
+npm run dist
+```
+
+La base SQLite est créée automatiquement dans le dossier utilisateur Electron :
+
+```text
+%APPDATA%\NovaChrono\data\novachrono.db
+```
