@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { backupDir, dbFile } from "./db-path.mjs";
 
 /**
  * Vide la base NovaChrono.
@@ -11,8 +12,7 @@ import { DatabaseSync } from "node:sqlite";
  *   sont plus recréés automatiquement.
  */
 
-const dataDir = join(process.env.APPDATA ?? process.cwd(), "NovaChrono", "data");
-const dbPath = join(dataDir, "novachrono.db");
+const dbPath = dbFile;
 
 if (!existsSync(dbPath)) {
   console.log(`Aucune base à vider : ${dbPath}`);
@@ -38,7 +38,6 @@ for (const table of tables) {
 
 // Sauvegarde cohérente (WAL inclus) avant la suppression.
 const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
-const backupDir = join(dataDir, "backups");
 mkdirSync(backupDir, { recursive: true });
 const backupPath = join(backupDir, `novachrono-${stamp}.db`);
 db.exec(`VACUUM INTO '${backupPath.replace(/'/g, "''")}'`);

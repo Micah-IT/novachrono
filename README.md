@@ -41,16 +41,33 @@ consomme, avec une quantité par service. Exemple : `Impression → 1 Papier`,
 Ces lignes décrivent la nomenclature du service. Elles ne créent pas encore de
 mouvement de stock : il n'existe pas de stock réel ni de vente dans l'application.
 
-## Vider la base
+## Sauvegarder / vider la base
 
 ```powershell
+npm run db:backup
 npm run db:clear
 ```
 
-Une sauvegarde `novachrono-<date>.db` est créée dans
-`%APPDATA%\NovaChrono\data\backups` avant la suppression. Toutes les tables sont
-vidées, y compris les unités et les conditionnements. La base reste vide au
+La sauvegarde manuelle et celle créée avant un vidage sont déposées dans
+`%APPDATA%\novachrono\data\backups`. Une copie de sécurité est également faite
+automatiquement avant toute migration du schéma. `db:clear` vide toutes les
+tables, y compris les unités et les conditionnements ; la base reste vide au
 démarrage suivant.
+
+## Migrations
+
+Le schéma est versionné dans la table `schema_migrations`. Chaque migration est
+appliquée une seule fois, dans une transaction. Une migration en attente
+déclenche d'abord une sauvegarde `novachrono-pre-migration-<date>.db`.
+
+## Tests
+
+```powershell
+npm test
+```
+
+Les tests couvrent la migration d'une ancienne base, l'idempotence, les
+contraintes de consommation et le rollback en cas d'échec.
 
 ## Build Windows
 
@@ -61,5 +78,5 @@ npm run dist
 La base SQLite est créée automatiquement dans le dossier utilisateur Electron :
 
 ```text
-%APPDATA%\NovaChrono\data\novachrono.db
+%APPDATA%\novachrono\data\novachrono.db
 ```

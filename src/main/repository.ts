@@ -17,6 +17,45 @@ import type {
 
 type Params = unknown[];
 
+/**
+ * Colonnes écrites autorisées par table. Toute autre clé est ignorée : un
+ * payload malformé ne peut donc pas modifier `id` ni un champ calculé comme
+ * `base_unit_factor` lors d'une mise à jour.
+ */
+const COLUMNS: Record<string, { insert: readonly string[]; update: readonly string[] }> = {
+  article_categories: {
+    insert: ["name", "parent_id", "description"],
+    update: ["name", "parent_id", "description"],
+  },
+  units: { insert: ["code", "name"], update: ["code", "name"] },
+  packaging: { insert: ["code", "name"], update: ["code", "name"] },
+  articles: {
+    insert: ["stockable", "unit_price", "min_stock", "name", "description", "category_id", "unit_id"],
+    update: ["stockable", "unit_price", "min_stock", "name", "description", "category_id", "unit_id"],
+  },
+  article_packaging: {
+    insert: [
+      "article_id",
+      "packaging_id",
+      "name",
+      "parent_id",
+      "quantity_per_parent",
+      "base_unit_factor",
+    ],
+    update: ["article_id", "packaging_id", "name", "parent_id", "quantity_per_parent"],
+  },
+  article_consumptions: {
+    insert: ["article_id", "consumed_article_id", "quantity"],
+    update: ["article_id", "consumed_article_id", "quantity"],
+  },
+};
+
+function allowedColumns(table: string, mode: "insert" | "update"): readonly string[] {
+  const entry = COLUMNS[table];
+  if (!entry) throw new Error(`Table inconnue : ${table}`);
+  return entry[mode];
+}
+
 function all<T>(sql: string, ...params: Params): T[] {
   return getDb().prepare(sql).all(...(params as never[])) as T[];
 }
@@ -36,7 +75,9 @@ function getById<T>(table: string, id: number): T {
 }
 
 function insert<T>(table: string, data: Record<string, unknown>): T {
-  const entries = Object.entries(data);
+  const allowed = allowedColumns(table, "insert");
+  const entries = Object.entries(data).filter(([key]) => allowed.includes(key));
+  if (!entries.length) throw new Error(`Aucune colonne valide pour ${table}`);
   const columns = entries.map(([key]) => key).join(", ");
   const placeholders = entries.map(() => "?").join(", ");
   const info = getDb()
@@ -46,7 +87,10 @@ function insert<T>(table: string, data: Record<string, unknown>): T {
 }
 
 function change(table: string, id: number, data: Record<string, unknown>): void {
-  const entries = Object.entries(data).filter(([, value]) => value !== undefined);
+  const allowed = allowedColumns(table, "update");
+  const entries = Object.entries(data).filter(
+    ([key, value]) => value !== undefined && allowed.includes(key),
+  );
   if (!entries.length) return;
   const assignments = entries.map(([key]) => `${key} = ?`).join(", ");
   run(
@@ -58,6 +102,19 @@ function change(table: string, id: number, data: Record<string, unknown>): void 
 
 function erase(table: string, id: number): void {
   run(`DELETE FROM ${table} WHERE id = ?`, id);
+}
+
+function transaction<T>(fn: () => T): T {
+  const db = getDb();
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const result = fn();
+    db.exec("COMMIT");
+    return result;
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
 }
 
 function assertValidConsumption(
@@ -73,6 +130,12 @@ function assertValidConsumption(
   }
   getById<Article>("articles", articleId);
   getById<Article>("articles", consumedArticleId);
+}
+
+function assertPackagingQuantity(quantity: number): void {
+  if (!Number.isFinite(quantity) || quantity <= 0) {
+    throw new Error("La quantité par parent doit être supérieure à 0.");
+  }
 }
 
 function assertValidParent(
@@ -174,40 +237,47 @@ export const repository = {
       all<ArticlePackaging>(
         "SELECT * FROM article_packaging ORDER BY article_id, id DESC",
       ),
-    create: (data: NewArticlePackaging) => {
-      assertValidParent(data.article_id, data.parent_id ?? null);
-      const row = insert<ArticlePackaging>("article_packaging", {
-        ...data,
-        base_unit_factor: data.quantity_per_parent ?? 1,
-      });
-      recalculateArticlePackaging(getDb(), row.article_id);
-      return getById<ArticlePackaging>("article_packaging", row.id);
-    },
-    update: (id: number, data: Partial<NewArticlePackaging>) => {
-      const db = getDb();
-      const before = getById<ArticlePackaging>("article_packaging", id);
-      const nextArticleId =
-        data.article_id !== undefined ? data.article_id : before.article_id;
-      const nextParentId =
-        data.parent_id !== undefined ? data.parent_id : before.parent_id;
-      if (nextArticleId !== before.article_id) {
-        const children = db
-          .prepare("SELECT COUNT(*) AS n FROM article_packaging WHERE parent_id = ?")
-          .get(id) as { n: number };
-        if (children.n > 0) {
-          throw new Error("Déplacez d'abord les niveaux enfants avant de changer d'article.");
+    create: (data: NewArticlePackaging) =>
+      transaction(() => {
+        assertValidParent(data.article_id, data.parent_id ?? null);
+        assertPackagingQuantity(data.quantity_per_parent ?? 1);
+        const row = insert<ArticlePackaging>("article_packaging", {
+          ...data,
+          base_unit_factor: data.quantity_per_parent ?? 1,
+        });
+        recalculateArticlePackaging(getDb(), row.article_id);
+        return getById<ArticlePackaging>("article_packaging", row.id);
+      }),
+    update: (id: number, data: Partial<NewArticlePackaging>) =>
+      transaction(() => {
+        const db = getDb();
+        const before = getById<ArticlePackaging>("article_packaging", id);
+        const nextArticleId =
+          data.article_id !== undefined ? data.article_id : before.article_id;
+        const nextParentId =
+          data.parent_id !== undefined ? data.parent_id : before.parent_id;
+        if (nextArticleId !== before.article_id) {
+          const children = db
+            .prepare("SELECT COUNT(*) AS n FROM article_packaging WHERE parent_id = ?")
+            .get(id) as { n: number };
+          if (children.n > 0) {
+            throw new Error("Déplacez d'abord les niveaux enfants avant de changer d'article.");
+          }
         }
-      }
-      assertValidParent(nextArticleId, nextParentId, id);
-      change("article_packaging", id, data as Record<string, unknown>);
-      if (nextArticleId !== before.article_id) {
-        recalculateArticlePackaging(getDb(), before.article_id);
-      }
-      recalculateArticlePackaging(getDb(), nextArticleId);
-    },
-    remove: (id: number) => {
-      erase("article_packaging", id);
-      recalculateAllPackaging(getDb());
-    },
+        assertValidParent(nextArticleId, nextParentId, id);
+        if (data.quantity_per_parent !== undefined) {
+          assertPackagingQuantity(data.quantity_per_parent);
+        }
+        change("article_packaging", id, data as Record<string, unknown>);
+        if (nextArticleId !== before.article_id) {
+          recalculateArticlePackaging(getDb(), before.article_id);
+        }
+        recalculateArticlePackaging(getDb(), nextArticleId);
+      }),
+    remove: (id: number) =>
+      transaction(() => {
+        erase("article_packaging", id);
+        recalculateAllPackaging(getDb());
+      }),
   },
 };

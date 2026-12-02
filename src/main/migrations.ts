@@ -1,0 +1,107 @@
+import type { DatabaseSync } from "node:sqlite";
+
+/**
+ * Migrations versionnées.
+ *
+ * Chaque migration est jouée une seule fois, dans une transaction, et son
+ * numéro est enregistré dans `schema_migrations`. Une sauvegarde est demandée
+ * à l'appelant avant toute migration en attente.
+ */
+
+export interface MigrateOptions {
+  /** Script SQL de création complet (CREATE TABLE IF NOT EXISTS...). */
+  schema: string;
+  /** Crée une sauvegarde et retourne son chemin, ou null si inutile. */
+  backup?: (label: string) => string | null;
+}
+
+export interface MigrateResult {
+  applied: string[];
+  backupPath: string | null;
+}
+
+interface Migration {
+  version: number;
+  name: string;
+  up: (db: DatabaseSync, schema: string) => void;
+}
+
+function tableColumns(db: DatabaseSync, table: string): Set<string> {
+  const rows = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+  return new Set(rows.map((row) => row.name));
+}
+
+const migrations: Migration[] = [
+  {
+    version: 1,
+    name: "schema-initial",
+    up: (db, schema) => {
+      db.exec(schema);
+    },
+  },
+  {
+    version: 2,
+    name: "articles-stock-fields",
+    up: (db) => {
+      const columns = tableColumns(db, "articles");
+      const hasKind = columns.has("kind");
+
+      if (!columns.has("stockable")) {
+        db.exec("ALTER TABLE articles ADD COLUMN stockable INTEGER NOT NULL DEFAULT 0");
+        if (hasKind) {
+          db.exec("UPDATE articles SET stockable = 1 WHERE kind = 'product'");
+        }
+      }
+      if (!columns.has("unit_price")) {
+        db.exec("ALTER TABLE articles ADD COLUMN unit_price REAL NOT NULL DEFAULT 0");
+      }
+      if (!columns.has("min_stock")) {
+        db.exec("ALTER TABLE articles ADD COLUMN min_stock REAL NOT NULL DEFAULT 0");
+      }
+      if (hasKind) {
+        db.exec("ALTER TABLE articles DROP COLUMN kind");
+      }
+    },
+  },
+];
+
+export function migrate(db: DatabaseSync, options: MigrateOptions): MigrateResult {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      version INTEGER PRIMARY KEY,
+      name TEXT NOT NULL,
+      applied_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+  `);
+
+  const appliedRows = db
+    .prepare("SELECT version FROM schema_migrations")
+    .all() as { version: number }[];
+  const appliedVersions = new Set(appliedRows.map((row) => Number(row.version)));
+
+  const pending = migrations.filter((migration) => !appliedVersions.has(migration.version));
+  if (pending.length === 0) {
+    return { applied: [], backupPath: null };
+  }
+
+  const backupPath = options.backup?.("pre-migration") ?? null;
+  const applied: string[] = [];
+
+  for (const migration of pending) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      migration.up(db, options.schema);
+      db.prepare("INSERT INTO schema_migrations (version, name) VALUES (?, ?)").run(
+        migration.version,
+        migration.name,
+      );
+      db.exec("COMMIT");
+      applied.push(migration.name);
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
+  return { applied, backupPath };
+}
