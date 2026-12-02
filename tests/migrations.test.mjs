@@ -66,6 +66,7 @@ test("ancienne base : données conservées, kind migré vers stockable", () => {
       "schema-initial",
       "articles-stock-fields",
       "consumption-packaging-level",
+      "stock-fifo",
     ]);
     assert.equal(backupLabel, "pre-migration");
 
@@ -75,6 +76,7 @@ test("ancienne base : données conservées, kind migré vers stockable", () => {
     assert.equal(cols.has("unit_price"), true);
     assert.equal(cols.has("min_stock"), true);
     assert.equal(columns(db, "article_consumptions").has("consumed_packaging_id"), true);
+    assert.equal(columns(db, "stock_movements").has("service_quantity"), true);
 
     const paper = db.prepare("SELECT * FROM articles WHERE name = 'Papier'").get();
     const service = db.prepare("SELECT * FROM articles WHERE name = 'Impression'").get();
@@ -92,7 +94,7 @@ test("base déjà migrée : aucune perte, versions enregistrées une fois", () =
     );
 
     const first = migrate(db, { schema: SCHEMA, backup: () => "backup.db" });
-    assert.equal(first.applied.length, 3);
+    assert.equal(first.applied.length, 4);
     const row = db.prepare("SELECT * FROM articles WHERE name = 'Couverture'").get();
     assert.equal(row.stockable, 1);
     assert.equal(row.unit_price, 100);
@@ -106,11 +108,12 @@ test("base déjà migrée : aucune perte, versions enregistrées une fois", () =
 test("base neuve : contraintes de consommation actives", () => {
   withDb((db) => {
     const first = migrate(db, { schema: SCHEMA });
-    assert.equal(first.applied.length, 3);
+    assert.equal(first.applied.length, 4);
     assert.equal(first.backupPath, null);
-    assert.equal(count(db, "schema_migrations"), 3);
+    assert.equal(count(db, "schema_migrations"), 4);
     assert.equal(columns(db, "articles").has("kind"), false);
     assert.equal(columns(db, "article_consumptions").has("consumed_packaging_id"), true);
+    assert.equal(columns(db, "stock_movements").has("service_quantity"), true);
 
     db.prepare("INSERT INTO articles (name) VALUES ('A')").run();
     db.prepare("INSERT INTO articles (name) VALUES ('B')").run();
@@ -174,8 +177,10 @@ test("migration 3 : conditionnement ajouté sur une base existante", () => {
       "schema-initial",
       "articles-stock-fields",
       "consumption-packaging-level",
+      "stock-fifo",
     ]);
     assert.equal(columns(db, "article_consumptions").has("consumed_packaging_id"), true);
+    assert.equal(columns(db, "stock_layers").has("remaining_base"), true);
 
     const row = db.prepare("SELECT * FROM article_consumptions WHERE id = 1").get();
     assert.equal(row.quantity, 1);

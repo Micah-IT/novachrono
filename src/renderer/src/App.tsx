@@ -5,10 +5,12 @@ import type {
   ArticlePackaging,
   Category,
   Packaging,
+  StockLocation,
   Unit,
 } from "@shared/types";
 import { api } from "./api";
 import { CrudPage, type Field, type Option } from "./components/CrudPage";
+import StockPage from "./components/StockPage";
 
 type PageKey =
   | "articles"
@@ -16,7 +18,9 @@ type PageKey =
   | "units"
   | "packaging"
   | "articlePackaging"
-  | "articleConsumptions";
+  | "articleConsumptions"
+  | "stock"
+  | "stockLocations";
 
 const navigation: { key: PageKey; label: string }[] = [
   { key: "articles", label: "Catalogue" },
@@ -25,6 +29,8 @@ const navigation: { key: PageKey; label: string }[] = [
   { key: "packaging", label: "Conditionnement" },
   { key: "articlePackaging", label: "Conditionnement imbriqué" },
   { key: "articleConsumptions", label: "Consommations" },
+  { key: "stock", label: "Stock" },
+  { key: "stockLocations", label: "Emplacements" },
 ];
 
 const priceFormatter = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
@@ -121,6 +127,11 @@ const unitFields: Field<Unit>[] = [
 const packagingFields: Field<Packaging>[] = [
   { key: "code", label: "Code", required: true },
   { key: "name", label: "Nom", required: true },
+];
+
+const stockLocationFields: Field<StockLocation>[] = [
+  { key: "name", label: "Nom", required: true },
+  { key: "description", label: "Description", kind: "textarea" },
 ];
 
 const articlePackagingFields: Field<ArticlePackaging>[] = [
@@ -243,6 +254,20 @@ export default function App() {
           subtitle="Articles consommés par un service : impression, reliure..."
           resource={api.articleConsumptions}
           fields={articleConsumptionFields}
+        />
+      );
+    }
+    if (current === "stock") {
+      return <StockPage key={current} />;
+    }
+    if (current === "stockLocations") {
+      return (
+        <CrudPage
+          key={current}
+          title="Emplacements"
+          subtitle="Magasin, atelier, dépôt... un stock FIFO par emplacement"
+          resource={api.stockLocations}
+          fields={stockLocationFields}
         />
       );
     }

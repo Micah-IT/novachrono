@@ -51,8 +51,30 @@ Règles appliquées :
 - les cycles `A → B → A` sont refusés ;
 - supprimer un article utilisé par une consommation supprime les lignes liées.
 
-Ces lignes décrivent la recette du service. Elles ne créent pas encore de
-mouvement de stock : il n'existe pas de stock réel ni de vente dans l'application.
+Ces lignes décrivent la recette du service. Elles sont utilisées par l'action
+**Exécuter un service** de la page Stock pour sortir les composants.
+
+## Stock FIFO
+
+La page **Stock** gère un stock FIFO par **emplacement** (magasin, atelier,
+dépôt...). Les emplacements se créent dans la page **Emplacements**.
+
+Chaque opération écrit un mouvement immuable dans `stock_movements` :
+
+- **Entrée** : quantité et coût total saisis dans l'unité de base ou dans un
+  conditionnement. Le coût unitaire est calculé et une couche FIFO est créée.
+  Exemple : `1 ramette` à `25 000 Ar` = `500 feuilles` à `50 Ar/feuille`.
+- **Sortie** : consomme les couches les plus anciennes du même article et du
+  même emplacement. Le coût réel de sortie est la somme des couches utilisées.
+- **Transfert** : sort d'un emplacement et recrée des couches équivalentes dans
+  l'autre, en conservant les coûts.
+- **Exécuter un service** : applique la recette du service (consommations) à la
+  quantité demandée, en une seule transaction. Si un composant manque, **rien**
+  n'est sorti.
+
+Le stock ne peut jamais devenir négatif : une sortie ou un service qui dépasse
+le disponible est refusé. Les niveaux affichent la quantité en unité de base, la
+valeur FIFO restante et une alerte lorsque le seuil minimum est atteint.
 
 ## Sauvegarder / vider la base
 
@@ -80,7 +102,9 @@ npm test
 ```
 
 Les tests couvrent la migration d'une ancienne base, l'idempotence, les
-contraintes de consommation et le rollback en cas d'échec.
+contraintes de consommation, le rollback en cas d'échec, la conversion des
+conditionnements, les sorties FIFO, les transferts et l'exécution atomique d'un
+service.
 
 ## Build Windows
 

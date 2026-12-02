@@ -57,4 +57,58 @@ CREATE INDEX IF NOT EXISTS idx_packaging_article ON article_packaging(article_id
 CREATE INDEX IF NOT EXISTS idx_packaging_parent ON article_packaging(parent_id);
 CREATE INDEX IF NOT EXISTS idx_consumptions_article ON article_consumptions(article_id);
 CREATE INDEX IF NOT EXISTS idx_consumptions_consumed ON article_consumptions(consumed_article_id);
+
+CREATE TABLE IF NOT EXISTS stock_locations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE,
+  description TEXT
+);
+
+CREATE TABLE IF NOT EXISTS stock_movements (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  occurred_at TEXT NOT NULL DEFAULT (datetime('now')),
+  kind TEXT NOT NULL CHECK (kind IN ('in', 'out', 'transfer_in', 'transfer_out', 'adjustment', 'service')),
+  article_id INTEGER NOT NULL REFERENCES articles(id) ON DELETE RESTRICT,
+  location_id INTEGER NOT NULL REFERENCES stock_locations(id) ON DELETE RESTRICT,
+  related_location_id INTEGER REFERENCES stock_locations(id) ON DELETE RESTRICT,
+  quantity_base REAL NOT NULL CHECK (quantity_base > 0),
+  unit_cost_base REAL NOT NULL DEFAULT 0 CHECK (unit_cost_base >= 0),
+  total_cost REAL NOT NULL DEFAULT 0 CHECK (total_cost >= 0),
+  packaging_id INTEGER REFERENCES article_packaging(id) ON DELETE SET NULL,
+  input_quantity REAL,
+  reference TEXT,
+  note TEXT,
+  group_id TEXT,
+  service_article_id INTEGER REFERENCES articles(id) ON DELETE SET NULL,
+  service_quantity REAL
+);
+
+CREATE TABLE IF NOT EXISTS stock_layers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  movement_id INTEGER NOT NULL REFERENCES stock_movements(id) ON DELETE RESTRICT,
+  article_id INTEGER NOT NULL REFERENCES articles(id) ON DELETE RESTRICT,
+  location_id INTEGER NOT NULL REFERENCES stock_locations(id) ON DELETE RESTRICT,
+  quantity_base_initial REAL NOT NULL CHECK (quantity_base_initial > 0),
+  remaining_base REAL NOT NULL CHECK (remaining_base >= 0),
+  unit_cost_base REAL NOT NULL CHECK (unit_cost_base >= 0),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS stock_movement_allocations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  movement_id INTEGER NOT NULL REFERENCES stock_movements(id) ON DELETE RESTRICT,
+  layer_id INTEGER NOT NULL REFERENCES stock_layers(id) ON DELETE RESTRICT,
+  quantity_base REAL NOT NULL CHECK (quantity_base > 0),
+  unit_cost_base REAL NOT NULL CHECK (unit_cost_base >= 0),
+  total_cost REAL NOT NULL CHECK (total_cost >= 0)
+);
+
+CREATE INDEX IF NOT EXISTS idx_movements_article ON stock_movements(article_id);
+CREATE INDEX IF NOT EXISTS idx_movements_location ON stock_movements(location_id);
+CREATE INDEX IF NOT EXISTS idx_movements_occurred ON stock_movements(occurred_at);
+CREATE INDEX IF NOT EXISTS idx_movements_group ON stock_movements(group_id);
+CREATE INDEX IF NOT EXISTS idx_layers_article_location ON stock_layers(article_id, location_id, created_at, id);
+CREATE INDEX IF NOT EXISTS idx_layers_movement ON stock_layers(movement_id);
+CREATE INDEX IF NOT EXISTS idx_allocations_movement ON stock_movement_allocations(movement_id);
+CREATE INDEX IF NOT EXISTS idx_allocations_layer ON stock_movement_allocations(layer_id);
 `;

@@ -82,6 +82,15 @@ const migrations: Migration[] = [
       );
     },
   },
+  {
+    version: 4,
+    name: "stock-fifo",
+    up: (db, schema) => {
+      // Tables FIFO ajoutées après coup : rejouer le schéma complet est sûr,
+      // toutes les créations sont en IF NOT EXISTS.
+      db.exec(schema);
+    },
+  },
 ];
 
 export function migrate(db: DatabaseSync, options: MigrateOptions): MigrateResult {

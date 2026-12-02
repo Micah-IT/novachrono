@@ -1,6 +1,14 @@
 import { getDb } from "./db";
 import { recalculateAllPackaging, recalculateArticlePackaging } from "./packaging";
 import { wouldCreateCycle, type ConsumptionEdge } from "./consumption";
+import {
+  issueStock,
+  receiveStock,
+  runService,
+  stockLevels,
+  stockMovements,
+  transferStock,
+} from "./stock";
 import type {
   Article,
   ArticleConsumption,
@@ -11,8 +19,17 @@ import type {
   NewArticlePackaging,
   NewCategory,
   NewPackaging,
+  NewStockLocation,
   NewUnit,
   Packaging,
+  ServiceRunInput,
+  StockEntryInput,
+  StockIssueInput,
+  StockLocation,
+  StockMovement,
+  StockLevel,
+  StockMovementView,
+  StockTransferInput,
   Unit,
 } from "../shared/types";
 
@@ -48,6 +65,10 @@ const COLUMNS: Record<string, { insert: readonly string[]; update: readonly stri
   article_consumptions: {
     insert: ["article_id", "consumed_article_id", "consumed_packaging_id", "quantity"],
     update: ["article_id", "consumed_article_id", "consumed_packaging_id", "quantity"],
+  },
+  stock_locations: {
+    insert: ["name", "description"],
+    update: ["name", "description"],
   },
 };
 
@@ -220,9 +241,52 @@ export const repository = {
     list: () => all<Article>("SELECT * FROM articles ORDER BY name"),
     create: (data: NewArticle) => insert<Article>("articles", { ...data }),
     update: (id: number, data: Partial<NewArticle>) =>
-      change("articles", id, data as Record<string, unknown>),
+      transaction(() => {
+        const before = getById<Article>("articles", id);
+
+        if (data.stockable !== undefined && !data.stockable && before.stockable) {
+          const stock = one<{ n: number }>(
+            "SELECT COUNT(*) AS n FROM stock_layers WHERE article_id = ? AND remaining_base > 0",
+            id,
+          );
+          if (stock && Number(stock.n) > 0) {
+            throw new Error("Impossible : cet article a encore du stock. Sortez-le d'abord.");
+          }
+          const consumed = one<{ n: number }>(
+            "SELECT COUNT(*) AS n FROM article_consumptions WHERE consumed_article_id = ?",
+            id,
+          );
+          if (consumed && Number(consumed.n) > 0) {
+            throw new Error(
+              "Impossible : cet article est consommé par un service. Retirez la consommation d'abord.",
+            );
+          }
+        }
+
+        if (data.unit_id !== undefined && data.unit_id !== before.unit_id) {
+          const movements = one<{ n: number }>(
+            "SELECT COUNT(*) AS n FROM stock_movements WHERE article_id = ?",
+            id,
+          );
+          if (movements && Number(movements.n) > 0) {
+            throw new Error(
+              "Impossible : l'unité d'un article ayant un historique de stock ne peut pas être changée.",
+            );
+          }
+        }
+
+        change("articles", id, data as Record<string, unknown>);
+      }),
     remove: (id: number) =>
       transaction(() => {
+        const movements = one<{ n: number }>(
+          "SELECT COUNT(*) AS n FROM stock_movements WHERE article_id = ? OR service_article_id = ?",
+          id,
+          id,
+        );
+        if (movements && Number(movements.n) > 0) {
+          throw new Error("Impossible : cet article a un historique de stock.");
+        }
         // Supprime d'abord les consommations qui retiennent les
         // conditionnements de l'article (contrainte RESTRICT).
         run(
@@ -361,5 +425,48 @@ export const repository = {
         erase("article_packaging", id);
         recalculateAllPackaging(getDb());
       }),
+  },
+
+  stockLocations: {
+    list: () => all<StockLocation>("SELECT * FROM stock_locations ORDER BY name"),
+    create: (data: NewStockLocation) =>
+      insert<StockLocation>("stock_locations", { ...data }),
+    update: (id: number, data: Partial<NewStockLocation>) =>
+      change("stock_locations", id, data as Record<string, unknown>),
+    remove: (id: number) =>
+      transaction(() => {
+        const movements = one<{ n: number }>(
+          "SELECT COUNT(*) AS n FROM stock_movements WHERE location_id = ? OR related_location_id = ?",
+          id,
+          id,
+        );
+        if (movements && Number(movements.n) > 0) {
+          throw new Error(
+            "Impossible : cet emplacement a un historique de mouvements de stock.",
+          );
+        }
+        const layers = one<{ n: number }>(
+          "SELECT COUNT(*) AS n FROM stock_layers WHERE location_id = ?",
+          id,
+        );
+        if (layers && Number(layers.n) > 0) {
+          throw new Error("Impossible : cet emplacement contient encore du stock.");
+        }
+        erase("stock_locations", id);
+      }),
+  },
+
+  stock: {
+    levels: (): StockLevel[] => stockLevels(getDb()),
+    movements: (limit?: number): StockMovementView[] =>
+      stockMovements(getDb(), limit ?? 200),
+    receive: (data: StockEntryInput): StockMovement =>
+      transaction(() => receiveStock(getDb(), data)),
+    issue: (data: StockIssueInput): StockMovement =>
+      transaction(() => issueStock(getDb(), data)),
+    transfer: (data: StockTransferInput): StockMovement[] =>
+      transaction(() => transferStock(getDb(), data)),
+    runService: (data: ServiceRunInput): StockMovement[] =>
+      transaction(() => runService(getDb(), data)),
   },
 };

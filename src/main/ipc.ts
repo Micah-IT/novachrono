@@ -27,4 +27,16 @@ export function registerIpc(): void {
   bind("articles", repository.articles);
   bind("articleConsumptions", repository.articleConsumptions);
   bind("articlePackaging", repository.articlePackaging);
+  bind("stockLocations", repository.stockLocations);
+
+  ipcMain.handle("stock:levels", () => repository.stock.levels());
+  ipcMain.handle("stock:movements", (_event, limit?: number) =>
+    repository.stock.movements(limit),
+  );
+  ipcMain.handle("stock:receive", (_event, data) => repository.stock.receive(data));
+  ipcMain.handle("stock:issue", (_event, data) => repository.stock.issue(data));
+  ipcMain.handle("stock:transfer", (_event, data) => repository.stock.transfer(data));
+  ipcMain.handle("stock:runService", (_event, data) =>
+    repository.stock.runService(data),
+  );
 }

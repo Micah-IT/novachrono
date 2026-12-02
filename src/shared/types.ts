@@ -46,6 +46,106 @@ export interface ArticleConsumption {
   quantity: number;
 }
 
+export interface StockLocation {
+  id: number;
+  name: string;
+  description: string | null;
+}
+
+export type StockMovementKind =
+  | "in"
+  | "out"
+  | "transfer_in"
+  | "transfer_out"
+  | "adjustment"
+  | "service";
+
+export interface StockMovement {
+  id: number;
+  occurred_at: string;
+  kind: StockMovementKind;
+  article_id: number;
+  location_id: number;
+  related_location_id: number | null;
+  quantity_base: number;
+  unit_cost_base: number;
+  total_cost: number;
+  packaging_id: number | null;
+  input_quantity: number | null;
+  reference: string | null;
+  note: string | null;
+  group_id: string | null;
+  service_article_id: number | null;
+  service_quantity: number | null;
+}
+
+export interface StockMovementView extends StockMovement {
+  article_name: string;
+  location_name: string;
+  related_location_name: string | null;
+  packaging_name: string | null;
+  service_article_name: string | null;
+}
+
+export interface StockLevel {
+  article_id: number;
+  article_name: string;
+  unit_name: string | null;
+  location_id: number;
+  location_name: string;
+  quantity_base: number;
+  value: number;
+  min_stock: number;
+}
+
+export interface StockEntryInput {
+  article_id: number;
+  location_id: number;
+  packaging_id: number | null;
+  quantity: number;
+  total_cost: number;
+  reference?: string | null;
+  note?: string | null;
+}
+
+export interface StockIssueInput {
+  article_id: number;
+  location_id: number;
+  packaging_id: number | null;
+  quantity: number;
+  reference?: string | null;
+  note?: string | null;
+}
+
+export interface StockTransferInput {
+  article_id: number;
+  from_location_id: number;
+  to_location_id: number;
+  packaging_id: number | null;
+  quantity: number;
+  reference?: string | null;
+  note?: string | null;
+}
+
+export interface ServiceRunInput {
+  service_article_id: number;
+  location_id: number;
+  quantity: number;
+  reference?: string | null;
+  note?: string | null;
+}
+
+export interface StockApi {
+  levels(): Promise<StockLevel[]>;
+  movements(limit?: number): Promise<StockMovementView[]>;
+  receive(data: StockEntryInput): Promise<StockMovement>;
+  issue(data: StockIssueInput): Promise<StockMovement>;
+  transfer(data: StockTransferInput): Promise<StockMovement[]>;
+  runService(data: ServiceRunInput): Promise<StockMovement[]>;
+}
+
+export type NewStockLocation = Omit<StockLocation, "id">;
+
 export type NewCategory = Omit<Category, "id">;
 export type NewUnit = Omit<Unit, "id">;
 export type NewPackaging = Omit<Packaging, "id">;
@@ -67,4 +167,6 @@ export interface Api {
   articles: Resource<Article, NewArticle>;
   articlePackaging: Resource<ArticlePackaging, NewArticlePackaging>;
   articleConsumptions: Resource<ArticleConsumption, NewArticleConsumption>;
+  stockLocations: Resource<StockLocation, NewStockLocation>;
+  stock: StockApi;
 }
