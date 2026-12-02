@@ -38,7 +38,20 @@ La page **Consommations** associe à un article ou service les articles qu'il
 consomme, avec une quantité par service. Exemple : `Impression → 1 Papier`,
 `Reliure → 2 Couvertures + 1 Spirale`.
 
-Ces lignes décrivent la nomenclature du service. Elles ne créent pas encore de
+Chaque ligne exprime sa quantité soit dans l'**unité de base** de l'article
+consommé, soit dans un de ses **conditionnements** (ramette, carton...). La
+quantité est alors convertie en unité de base par `base_unit_factor`. Exemple :
+`2 rames` de 500 feuilles = `1000` feuilles.
+
+Règles appliquées :
+
+- l'article consommé doit être **suivi en stock** ;
+- une même paire service/article ne peut apparaître qu'une fois (choisir son
+  conditionnement) ;
+- les cycles `A → B → A` sont refusés ;
+- supprimer un article utilisé par une consommation supprime les lignes liées.
+
+Ces lignes décrivent la recette du service. Elles ne créent pas encore de
 mouvement de stock : il n'existe pas de stock réel ni de vente dans l'application.
 
 ## Sauvegarder / vider la base

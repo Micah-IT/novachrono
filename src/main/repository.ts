@@ -1,5 +1,6 @@
 import { getDb } from "./db";
 import { recalculateAllPackaging, recalculateArticlePackaging } from "./packaging";
+import { wouldCreateCycle, type ConsumptionEdge } from "./consumption";
 import type {
   Article,
   ArticleConsumption,
@@ -45,8 +46,8 @@ const COLUMNS: Record<string, { insert: readonly string[]; update: readonly stri
     update: ["article_id", "packaging_id", "name", "parent_id", "quantity_per_parent"],
   },
   article_consumptions: {
-    insert: ["article_id", "consumed_article_id", "quantity"],
-    update: ["article_id", "consumed_article_id", "quantity"],
+    insert: ["article_id", "consumed_article_id", "consumed_packaging_id", "quantity"],
+    update: ["article_id", "consumed_article_id", "consumed_packaging_id", "quantity"],
   },
 };
 
@@ -121,6 +122,8 @@ function assertValidConsumption(
   articleId: number,
   consumedArticleId: number,
   quantity: number,
+  consumedPackagingId: number | null,
+  ignoreId?: number,
 ): void {
   if (articleId === consumedArticleId) {
     throw new Error("Un article ne peut pas se consommer lui-même.");
@@ -128,8 +131,32 @@ function assertValidConsumption(
   if (!Number.isFinite(quantity) || quantity <= 0) {
     throw new Error("La quantité consommée doit être supérieure à 0.");
   }
+
   getById<Article>("articles", articleId);
-  getById<Article>("articles", consumedArticleId);
+  const consumed = getById<Article>("articles", consumedArticleId);
+  if (!consumed.stockable) {
+    throw new Error("L'article consommé doit être suivi en stock.");
+  }
+
+  if (consumedPackagingId !== null) {
+    const level = getById<ArticlePackaging>("article_packaging", consumedPackagingId);
+    if (level.article_id !== consumedArticleId) {
+      throw new Error("Le conditionnement choisi n'appartient pas à l'article consommé.");
+    }
+    if (!Number.isFinite(level.base_unit_factor) || level.base_unit_factor <= 0) {
+      throw new Error("Facteur de conditionnement invalide.");
+    }
+  }
+
+  const edges = all<ConsumptionEdge>(
+    "SELECT article_id, consumed_article_id FROM article_consumptions WHERE id <> ?",
+    ignoreId ?? -1,
+  );
+  if (wouldCreateCycle(edges, articleId, consumedArticleId)) {
+    throw new Error(
+      "Cycle détecté : ce service consommerait un article qui le consomme déjà, directement ou non.",
+    );
+  }
 }
 
 function assertPackagingQuantity(quantity: number): void {
@@ -194,7 +221,17 @@ export const repository = {
     create: (data: NewArticle) => insert<Article>("articles", { ...data }),
     update: (id: number, data: Partial<NewArticle>) =>
       change("articles", id, data as Record<string, unknown>),
-    remove: (id: number) => erase("articles", id),
+    remove: (id: number) =>
+      transaction(() => {
+        // Supprime d'abord les consommations qui retiennent les
+        // conditionnements de l'article (contrainte RESTRICT).
+        run(
+          "DELETE FROM article_consumptions WHERE article_id = ? OR consumed_article_id = ?",
+          id,
+          id,
+        );
+        erase("articles", id);
+      }),
   },
 
   articleConsumptions: {
@@ -206,14 +243,18 @@ export const repository = {
          ORDER BY a.name, ac.id`,
       ),
     create: (data: NewArticleConsumption) => {
+      const quantity = data.quantity ?? 1;
+      const consumedPackagingId = data.consumed_packaging_id ?? null;
       assertValidConsumption(
         data.article_id,
         data.consumed_article_id,
-        data.quantity ?? 1,
+        quantity,
+        consumedPackagingId,
       );
       return insert<ArticleConsumption>("article_consumptions", {
         ...data,
-        quantity: data.quantity ?? 1,
+        quantity,
+        consumed_packaging_id: consumedPackagingId,
       });
     },
     update: (id: number, data: Partial<NewArticleConsumption>) => {
@@ -226,8 +267,32 @@ export const repository = {
           : before.consumed_article_id;
       const nextQuantity =
         data.quantity !== undefined ? data.quantity : before.quantity;
-      assertValidConsumption(nextArticleId, nextConsumedArticleId, nextQuantity);
-      change("article_consumptions", id, data as Record<string, unknown>);
+
+      // Si l'article consommé change sans préciser de conditionnement, on
+      // revient à l'unité de base : l'ancien niveau ne lui appartenait plus.
+      let nextPackagingId: number | null;
+      if (data.consumed_packaging_id !== undefined) {
+        nextPackagingId = data.consumed_packaging_id;
+      } else if (nextConsumedArticleId !== before.consumed_article_id) {
+        nextPackagingId = null;
+      } else {
+        nextPackagingId = before.consumed_packaging_id;
+      }
+
+      assertValidConsumption(
+        nextArticleId,
+        nextConsumedArticleId,
+        nextQuantity,
+        nextPackagingId,
+        id,
+      );
+
+      change("article_consumptions", id, {
+        article_id: nextArticleId,
+        consumed_article_id: nextConsumedArticleId,
+        consumed_packaging_id: nextPackagingId,
+        quantity: nextQuantity,
+      });
     },
     remove: (id: number) => erase("article_consumptions", id),
   },
@@ -263,6 +328,14 @@ export const repository = {
           if (children.n > 0) {
             throw new Error("Déplacez d'abord les niveaux enfants avant de changer d'article.");
           }
+          const used = db
+            .prepare("SELECT COUNT(*) AS n FROM article_consumptions WHERE consumed_packaging_id = ?")
+            .get(id) as { n: number };
+          if (used.n > 0) {
+            throw new Error(
+              "Ce conditionnement est utilisé par une consommation. Changez d'abord la consommation.",
+            );
+          }
         }
         assertValidParent(nextArticleId, nextParentId, id);
         if (data.quantity_per_parent !== undefined) {
@@ -276,6 +349,15 @@ export const repository = {
       }),
     remove: (id: number) =>
       transaction(() => {
+        const used = one<{ n: number }>(
+          "SELECT COUNT(*) AS n FROM article_consumptions WHERE consumed_packaging_id = ?",
+          id,
+        );
+        if (used && Number(used.n) > 0) {
+          throw new Error(
+            "Ce conditionnement est utilisé par une consommation. Modifiez d'abord la consommation.",
+          );
+        }
         erase("article_packaging", id);
         recalculateAllPackaging(getDb());
       }),

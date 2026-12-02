@@ -62,7 +62,11 @@ test("ancienne base : données conservées, kind migré vers stockable", () => {
       },
     });
 
-    assert.deepEqual(result.applied, ["schema-initial", "articles-stock-fields"]);
+    assert.deepEqual(result.applied, [
+      "schema-initial",
+      "articles-stock-fields",
+      "consumption-packaging-level",
+    ]);
     assert.equal(backupLabel, "pre-migration");
 
     const cols = columns(db, "articles");
@@ -70,6 +74,7 @@ test("ancienne base : données conservées, kind migré vers stockable", () => {
     assert.equal(cols.has("stockable"), true);
     assert.equal(cols.has("unit_price"), true);
     assert.equal(cols.has("min_stock"), true);
+    assert.equal(columns(db, "article_consumptions").has("consumed_packaging_id"), true);
 
     const paper = db.prepare("SELECT * FROM articles WHERE name = 'Papier'").get();
     const service = db.prepare("SELECT * FROM articles WHERE name = 'Impression'").get();
@@ -87,7 +92,7 @@ test("base déjà migrée : aucune perte, versions enregistrées une fois", () =
     );
 
     const first = migrate(db, { schema: SCHEMA, backup: () => "backup.db" });
-    assert.equal(first.applied.length, 2);
+    assert.equal(first.applied.length, 3);
     const row = db.prepare("SELECT * FROM articles WHERE name = 'Couverture'").get();
     assert.equal(row.stockable, 1);
     assert.equal(row.unit_price, 100);
@@ -101,10 +106,11 @@ test("base déjà migrée : aucune perte, versions enregistrées une fois", () =
 test("base neuve : contraintes de consommation actives", () => {
   withDb((db) => {
     const first = migrate(db, { schema: SCHEMA });
-    assert.equal(first.applied.length, 2);
+    assert.equal(first.applied.length, 3);
     assert.equal(first.backupPath, null);
-    assert.equal(count(db, "schema_migrations"), 2);
+    assert.equal(count(db, "schema_migrations"), 3);
     assert.equal(columns(db, "articles").has("kind"), false);
+    assert.equal(columns(db, "article_consumptions").has("consumed_packaging_id"), true);
 
     db.prepare("INSERT INTO articles (name) VALUES ('A')").run();
     db.prepare("INSERT INTO articles (name) VALUES ('B')").run();
@@ -132,26 +138,115 @@ test("base neuve : contraintes de consommation actives", () => {
   });
 });
 
-test("échec en cours de migration : rollback complet", () => {
+test("migration 3 : conditionnement ajouté sur une base existante", () => {
   withDb((db) => {
+    // État laissé par la version précédente : consommation sans conditionnement.
     db.exec(`
       CREATE TABLE articles (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        kind TEXT NOT NULL DEFAULT 'product' CHECK (kind IN ('product','service')),
-        name TEXT NOT NULL
+        stockable INTEGER NOT NULL DEFAULT 0 CHECK (stockable IN (0,1)),
+        unit_price REAL NOT NULL DEFAULT 0,
+        min_stock REAL NOT NULL DEFAULT 0,
+        name TEXT NOT NULL, description TEXT, category_id INTEGER, unit_id INTEGER
+      );
+      CREATE TABLE article_packaging (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, article_id INTEGER NOT NULL,
+        packaging_id INTEGER, name TEXT NOT NULL, parent_id INTEGER,
+        quantity_per_parent REAL NOT NULL DEFAULT 1, base_unit_factor REAL NOT NULL DEFAULT 1,
+        UNIQUE(article_id, name)
+      );
+      CREATE TABLE article_consumptions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        article_id INTEGER NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
+        consumed_article_id INTEGER NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
+        quantity REAL NOT NULL DEFAULT 1 CHECK (quantity > 0),
+        UNIQUE(article_id, consumed_article_id)
       );
     `);
-    // Un index sur kind empêche DROP COLUMN : la migration 2 échoue après
-    // avoir ajouté des colonnes, et doit tout annuler.
-    db.exec("CREATE INDEX idx_kind ON articles(kind)");
+    db.prepare("INSERT INTO articles (name, stockable) VALUES ('Impression', 0)").run();
+    db.prepare("INSERT INTO articles (name, stockable) VALUES ('Papier', 1)").run();
+    db.prepare(
+      "INSERT INTO article_consumptions (article_id, consumed_article_id, quantity) VALUES (1, 2, 1)",
+    ).run();
+
+    const result = migrate(db, { schema: SCHEMA });
+    assert.deepEqual(result.applied, [
+      "schema-initial",
+      "articles-stock-fields",
+      "consumption-packaging-level",
+    ]);
+    assert.equal(columns(db, "article_consumptions").has("consumed_packaging_id"), true);
+
+    const row = db.prepare("SELECT * FROM article_consumptions WHERE id = 1").get();
+    assert.equal(row.quantity, 1);
+    assert.equal(row.consumed_packaging_id, null);
+  });
+});
+
+test("conditionnement consommé : conversion et suppression protégée", () => {
+  withDb((db) => {
+    migrate(db, { schema: SCHEMA });
+    db.prepare("INSERT INTO articles (name, stockable) VALUES ('Impression', 0)").run();
+    db.prepare("INSERT INTO articles (name, stockable) VALUES ('Papier', 1)").run();
+    db.prepare(
+      "INSERT INTO article_packaging (article_id, name, quantity_per_parent, base_unit_factor) VALUES (2, 'Rame', 500, 500)",
+    ).run();
+    db.prepare(
+      "INSERT INTO article_consumptions (article_id, consumed_article_id, consumed_packaging_id, quantity) VALUES (1, 2, 1, 2)",
+    ).run();
+
+    const line = db
+      .prepare(
+        `SELECT ac.quantity * ap.base_unit_factor AS base
+         FROM article_consumptions ac
+         JOIN article_packaging ap ON ap.id = ac.consumed_packaging_id`,
+      )
+      .get();
+    assert.equal(line.base, 1000);
+
+    // Le niveau est retenu par la consommation (ON DELETE RESTRICT).
+    assert.throws(() => db.prepare("DELETE FROM article_packaging WHERE id = 1").run());
+
+    db.prepare("DELETE FROM article_consumptions").run();
+    db.prepare("DELETE FROM article_packaging WHERE id = 1").run();
+  });
+});
+
+test("échec en cours de migration : rollback de la migration fautive", () => {
+  withDb((db) => {
+    // Base ancienne complète, avec un index sur kind qui empêchera DROP COLUMN.
+    db.exec(`
+      CREATE TABLE article_categories (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, parent_id INTEGER, description TEXT);
+      CREATE TABLE units (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL UNIQUE, name TEXT NOT NULL);
+      CREATE TABLE packaging (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL UNIQUE, name TEXT NOT NULL);
+      CREATE TABLE articles (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind TEXT NOT NULL DEFAULT 'product' CHECK (kind IN ('product','service')),
+        name TEXT NOT NULL, description TEXT, category_id INTEGER, unit_id INTEGER
+      );
+      CREATE TABLE article_packaging (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, article_id INTEGER NOT NULL,
+        packaging_id INTEGER, name TEXT NOT NULL, parent_id INTEGER,
+        quantity_per_parent REAL NOT NULL DEFAULT 1, base_unit_factor REAL NOT NULL DEFAULT 1,
+        UNIQUE(article_id, name)
+      );
+      CREATE INDEX idx_kind ON articles(kind);
+    `);
     db.prepare("INSERT INTO articles (kind, name) VALUES ('product', 'X')").run();
 
     assert.throws(() => migrate(db, { schema: SCHEMA }));
+
+    // La migration 1 est validée, la 2 échoue puis est annulée intégralement.
+    const versions = db
+      .prepare("SELECT version FROM schema_migrations ORDER BY version")
+      .all()
+      .map((row) => row.version);
+    assert.deepEqual(versions, [1]);
 
     const cols = columns(db, "articles");
     assert.equal(cols.has("kind"), true);
     assert.equal(cols.has("stockable"), false);
     assert.equal(cols.has("unit_price"), false);
-    assert.equal(count(db, "schema_migrations"), 0);
+    assert.equal(cols.has("min_stock"), false);
   });
 });

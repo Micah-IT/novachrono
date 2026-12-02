@@ -13,7 +13,7 @@
     "preview": "electron-vite preview",
     "db:clear": "node scripts/clear-db.mjs",
     "db:backup": "node scripts/backup-db.mjs",
-    "test": "node --test tests/migrations.test.mjs",
+    "test": "node --test tests/migrations.test.mjs tests/consumption.test.mjs",
     "dist": "npm run build && electron-builder --win"
   },
   "dependencies": {

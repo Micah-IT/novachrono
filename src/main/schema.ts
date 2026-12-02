@@ -44,6 +44,8 @@ CREATE TABLE IF NOT EXISTS article_consumptions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   article_id INTEGER NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
   consumed_article_id INTEGER NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
+  -- null = unité de base de l'article consommé
+  consumed_packaging_id INTEGER REFERENCES article_packaging(id) ON DELETE RESTRICT,
   quantity REAL NOT NULL DEFAULT 1 CHECK (quantity > 0),
   UNIQUE(article_id, consumed_article_id)
 );

@@ -54,6 +54,24 @@ const articleOptions = async (): Promise<Option[]> =>
     label: item.name,
   }));
 
+const stockableArticleOptions = async (): Promise<Option[]> =>
+  (await api.articles.list())
+    .filter((item) => item.stockable === 1)
+    .map((item) => ({ value: String(item.id), label: item.name }));
+
+const consumptionPackagingOptions = async (): Promise<Option[]> => {
+  const [levels, articles] = await Promise.all([
+    api.articlePackaging.list(),
+    api.articles.list(),
+  ]);
+  const names = new Map(articles.map((item) => [item.id, item.name] as const));
+  return levels.map((item) => ({
+    value: String(item.id),
+    label: `${item.name} — ${names.get(item.article_id) ?? "Article supprimé"}`,
+    meta: { consumed_article_id: item.article_id },
+  }));
+};
+
 const parentPackagingOptions = async (): Promise<Option[]> => {
   const [levels, articles] = await Promise.all([
     api.articlePackaging.list(),
@@ -147,9 +165,17 @@ const articleConsumptionFields: Field<ArticleConsumption>[] = [
     key: "consumed_article_id",
     label: "Article consommé",
     kind: "select",
-    options: articleOptions,
+    options: stockableArticleOptions,
     required: true,
     excludeSameAs: "article_id",
+  },
+  {
+    key: "consumed_packaging_id",
+    label: "Conditionnement consommé",
+    kind: "select",
+    options: consumptionPackagingOptions,
+    emptyLabel: "Unité de base",
+    dependsOn: "consumed_article_id",
   },
   {
     key: "quantity",

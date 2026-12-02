@@ -63,6 +63,25 @@ const migrations: Migration[] = [
       }
     },
   },
+  {
+    version: 3,
+    name: "consumption-packaging-level",
+    up: (db) => {
+      const columns = tableColumns(db, "article_consumptions");
+      if (!columns.has("consumed_packaging_id")) {
+        db.exec(`
+          ALTER TABLE article_consumptions
+          ADD COLUMN consumed_packaging_id INTEGER
+          REFERENCES article_packaging(id) ON DELETE RESTRICT
+        `);
+      }
+      // L'index est créé ici, pas dans SCHEMA : sur une base existante la
+      // colonne n'existe qu'après cet ALTER.
+      db.exec(
+        "CREATE INDEX IF NOT EXISTS idx_consumptions_packaging ON article_consumptions(consumed_packaging_id)",
+      );
+    },
+  },
 ];
 
 export function migrate(db: DatabaseSync, options: MigrateOptions): MigrateResult {

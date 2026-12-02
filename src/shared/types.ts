@@ -42,6 +42,7 @@ export interface ArticleConsumption {
   id: number;
   article_id: number;
   consumed_article_id: number;
+  consumed_packaging_id: number | null;
   quantity: number;
 }
 
