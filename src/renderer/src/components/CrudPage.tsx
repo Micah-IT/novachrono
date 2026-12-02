@@ -31,6 +31,7 @@ export interface Field<T> {
   emptyLabel?: string;
   dependsOn?: Extract<keyof T, string>;
   excludeSelf?: boolean;
+  excludeSameAs?: Extract<keyof T, string>;
   excludeDescendants?: Extract<keyof T, string>;
 }
 
@@ -240,6 +241,10 @@ export function CrudPage<T extends { id: number }, C>({
     const all = options[field.key] ?? [];
     const excluded = new Set<string>();
 
+    if (field.excludeSameAs) {
+      const other = draft[field.excludeSameAs];
+      if (other) excluded.add(String(other));
+    }
     if (editing) {
       if (field.excludeSelf) excluded.add(String(editing.id));
       if (field.excludeDescendants) {
@@ -322,11 +327,15 @@ export function CrudPage<T extends { id: number }, C>({
   function renderInput(field: Field<T>) {
     const value = draft[field.key] ?? "";
     const dependents = fields.filter((f) => f.dependsOn === field.key);
+    const sameAsDependents = fields.filter((f) => f.excludeSameAs === field.key);
     const onChange = (next: string) =>
       setDraft((current) => {
         const updated = { ...current, [field.key]: next };
         for (const dep of dependents) {
           updated[dep.key] = "";
+        }
+        for (const dep of sameAsDependents) {
+          if (updated[dep.key] === next) updated[dep.key] = "";
         }
         return updated;
       });

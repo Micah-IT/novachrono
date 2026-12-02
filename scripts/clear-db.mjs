@@ -22,7 +22,14 @@ if (!existsSync(dbPath)) {
 const db = new DatabaseSync(dbPath, { timeout: 5000 });
 db.exec("PRAGMA journal_mode = WAL");
 
-const tables = ["article_packaging", "articles", "article_categories", "packaging", "units"];
+const tables = [
+  "article_consumptions",
+  "article_packaging",
+  "articles",
+  "article_categories",
+  "packaging",
+  "units",
+];
 const before = {};
 for (const table of tables) {
   const row = db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get();

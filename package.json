@@ -11,8 +11,6 @@
     "dev": "electron-vite dev",
     "build": "tsc -b && electron-vite build",
     "preview": "electron-vite preview",
-    "seed": "node scripts/seed-catalog.mjs",
-    "seed:reset": "node scripts/seed-catalog.mjs --reset",
     "db:clear": "node scripts/clear-db.mjs",
     "dist": "npm run build && electron-builder --win"
   },

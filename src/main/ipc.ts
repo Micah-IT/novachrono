@@ -25,5 +25,6 @@ export function registerIpc(): void {
   bind("units", repository.units);
   bind("packaging", repository.packaging);
   bind("articles", repository.articles);
+  bind("articleConsumptions", repository.articleConsumptions);
   bind("articlePackaging", repository.articlePackaging);
 }

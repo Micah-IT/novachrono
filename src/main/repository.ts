@@ -2,9 +2,11 @@ import { getDb } from "./db";
 import { recalculateAllPackaging, recalculateArticlePackaging } from "./packaging";
 import type {
   Article,
+  ArticleConsumption,
   ArticlePackaging,
   Category,
   NewArticle,
+  NewArticleConsumption,
   NewArticlePackaging,
   NewCategory,
   NewPackaging,
@@ -56,6 +58,21 @@ function change(table: string, id: number, data: Record<string, unknown>): void 
 
 function erase(table: string, id: number): void {
   run(`DELETE FROM ${table} WHERE id = ?`, id);
+}
+
+function assertValidConsumption(
+  articleId: number,
+  consumedArticleId: number,
+  quantity: number,
+): void {
+  if (articleId === consumedArticleId) {
+    throw new Error("Un article ne peut pas se consommer lui-même.");
+  }
+  if (!Number.isFinite(quantity) || quantity <= 0) {
+    throw new Error("La quantité consommée doit être supérieure à 0.");
+  }
+  getById<Article>("articles", articleId);
+  getById<Article>("articles", consumedArticleId);
 }
 
 function assertValidParent(
@@ -115,6 +132,41 @@ export const repository = {
     update: (id: number, data: Partial<NewArticle>) =>
       change("articles", id, data as Record<string, unknown>),
     remove: (id: number) => erase("articles", id),
+  },
+
+  articleConsumptions: {
+    list: () =>
+      all<ArticleConsumption>(
+        `SELECT ac.*
+         FROM article_consumptions ac
+         JOIN articles a ON a.id = ac.article_id
+         ORDER BY a.name, ac.id`,
+      ),
+    create: (data: NewArticleConsumption) => {
+      assertValidConsumption(
+        data.article_id,
+        data.consumed_article_id,
+        data.quantity ?? 1,
+      );
+      return insert<ArticleConsumption>("article_consumptions", {
+        ...data,
+        quantity: data.quantity ?? 1,
+      });
+    },
+    update: (id: number, data: Partial<NewArticleConsumption>) => {
+      const before = getById<ArticleConsumption>("article_consumptions", id);
+      const nextArticleId =
+        data.article_id !== undefined ? data.article_id : before.article_id;
+      const nextConsumedArticleId =
+        data.consumed_article_id !== undefined
+          ? data.consumed_article_id
+          : before.consumed_article_id;
+      const nextQuantity =
+        data.quantity !== undefined ? data.quantity : before.quantity;
+      assertValidConsumption(nextArticleId, nextConsumedArticleId, nextQuantity);
+      change("article_consumptions", id, data as Record<string, unknown>);
+    },
+    remove: (id: number) => erase("article_consumptions", id),
   },
 
   articlePackaging: {

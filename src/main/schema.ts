@@ -20,7 +20,6 @@ CREATE TABLE IF NOT EXISTS packaging (
 
 CREATE TABLE IF NOT EXISTS articles (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  kind TEXT NOT NULL DEFAULT 'product' CHECK (kind IN ('product', 'service')),
   stockable INTEGER NOT NULL DEFAULT 0 CHECK (stockable IN (0, 1)),
   unit_price REAL NOT NULL DEFAULT 0 CHECK (unit_price >= 0),
   min_stock REAL NOT NULL DEFAULT 0 CHECK (min_stock >= 0),
@@ -41,9 +40,19 @@ CREATE TABLE IF NOT EXISTS article_packaging (
   UNIQUE(article_id, name)
 );
 
+CREATE TABLE IF NOT EXISTS article_consumptions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  article_id INTEGER NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
+  consumed_article_id INTEGER NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
+  quantity REAL NOT NULL DEFAULT 1 CHECK (quantity > 0),
+  UNIQUE(article_id, consumed_article_id)
+);
+
 CREATE INDEX IF NOT EXISTS idx_articles_name ON articles(name);
 CREATE INDEX IF NOT EXISTS idx_articles_category ON articles(category_id);
 CREATE INDEX IF NOT EXISTS idx_articles_unit ON articles(unit_id);
 CREATE INDEX IF NOT EXISTS idx_packaging_article ON article_packaging(article_id);
 CREATE INDEX IF NOT EXISTS idx_packaging_parent ON article_packaging(parent_id);
+CREATE INDEX IF NOT EXISTS idx_consumptions_article ON article_consumptions(article_id);
+CREATE INDEX IF NOT EXISTS idx_consumptions_consumed ON article_consumptions(consumed_article_id);
 `;

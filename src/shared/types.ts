@@ -17,11 +17,8 @@ export interface Packaging {
   name: string;
 }
 
-export type ArticleKind = "product" | "service";
-
 export interface Article {
   id: number;
-  kind: ArticleKind;
   stockable: 0 | 1;
   unit_price: number;
   min_stock: number;
@@ -41,11 +38,19 @@ export interface ArticlePackaging {
   base_unit_factor: number;
 }
 
+export interface ArticleConsumption {
+  id: number;
+  article_id: number;
+  consumed_article_id: number;
+  quantity: number;
+}
+
 export type NewCategory = Omit<Category, "id">;
 export type NewUnit = Omit<Unit, "id">;
 export type NewPackaging = Omit<Packaging, "id">;
 export type NewArticle = Omit<Article, "id">;
 export type NewArticlePackaging = Omit<ArticlePackaging, "id" | "base_unit_factor">;
+export type NewArticleConsumption = Omit<ArticleConsumption, "id">;
 
 export interface Resource<T, C> {
   list(): Promise<T[]>;
@@ -60,4 +65,5 @@ export interface Api {
   packaging: Resource<Packaging, NewPackaging>;
   articles: Resource<Article, NewArticle>;
   articlePackaging: Resource<ArticlePackaging, NewArticlePackaging>;
+  articleConsumptions: Resource<ArticleConsumption, NewArticleConsumption>;
 }

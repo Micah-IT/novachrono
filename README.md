@@ -24,32 +24,22 @@ npm run dev
 
 Le catalogue se recherche, se trie en cliquant sur un en-tête de colonne
 (ascendant → descendant → aucun tri) et se parcourt par pages de 10, 25 ou 50
-lignes. Chaque entrée porte un type **Produit** ou **Service**, un prix
-unitaire de vente en Ariary et un seuil minimum de stock. L'interface s'adapte à
-la taille de la fenêtre ; les tableaux larges défilent horizontalement avec
-l'ID et les actions maintenus visibles. La fenêtre ne descend pas sous
-600 × 600 px. Le parent d'un niveau est limité à l'article courant et exclut le
-niveau lui-même ainsi que ses descendants : les cycles sont impossibles.
+lignes. Chaque article porte un prix unitaire de vente en Ariary, un seuil
+minimum et une case **Suivi stock**. Aucune donnée n'est ajoutée automatiquement :
+la base démarre vide. L'interface s'adapte à la taille de la fenêtre ; les
+tableaux larges défilent horizontalement avec l'ID et les actions maintenus
+visibles. La fenêtre ne descend pas sous 600 × 600 px. Le parent d'un niveau est
+limité à l'article courant et exclut le niveau lui-même ainsi que ses
+descendants : les cycles sont impossibles.
 
-## Catalogue de démonstration
+## Consommations par service
 
-Un catalogue de cybercafé multiservice (Madagascar) peut être chargé dans la base :
+La page **Consommations** associe à un article ou service les articles qu'il
+consomme, avec une quantité par service. Exemple : `Impression → 1 Papier`,
+`Reliure → 2 Couvertures + 1 Spirale`.
 
-```powershell
-npm run seed
-```
-
-Le script est idempotent : il ajoute les articles manquants sans toucher aux
-articles existants. Les tarifs indicatifs des descriptions alimentent le prix
-unitaire ; le seuil de stock est fixé à 5 pour les produits. Pour repartir du
-catalogue de démonstration :
-
-```powershell
-npm run seed:reset
-```
-
-`seed:reset` supprime tous les articles, leurs conditionnements et les catégories
-du catalogue avant de les recréer. Les autres catégories sont conservées.
+Ces lignes décrivent la nomenclature du service. Elles ne créent pas encore de
+mouvement de stock : il n'existe pas de stock réel ni de vente dans l'application.
 
 ## Vider la base
 

@@ -2,9 +2,11 @@ import { contextBridge, ipcRenderer } from "electron";
 import type {
   Api,
   Article,
+  ArticleConsumption,
   ArticlePackaging,
   Category,
   NewArticle,
+  NewArticleConsumption,
   NewArticlePackaging,
   NewCategory,
   NewPackaging,
@@ -48,6 +50,14 @@ const api: Api = {
       ipcRenderer.invoke("articlePackaging:create", data) as Promise<ArticlePackaging>,
     update: (id, data) => ipcRenderer.invoke("articlePackaging:update", id, data),
     remove: (id) => ipcRenderer.invoke("articlePackaging:remove", id),
+  },
+  articleConsumptions: {
+    list: () =>
+      ipcRenderer.invoke("articleConsumptions:list") as Promise<ArticleConsumption[]>,
+    create: (data: NewArticleConsumption) =>
+      ipcRenderer.invoke("articleConsumptions:create", data) as Promise<ArticleConsumption>,
+    update: (id, data) => ipcRenderer.invoke("articleConsumptions:update", id, data),
+    remove: (id) => ipcRenderer.invoke("articleConsumptions:remove", id),
   },
 };
 

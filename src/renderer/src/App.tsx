@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type {
   Article,
-  ArticleKind,
+  ArticleConsumption,
   ArticlePackaging,
   Category,
   Packaging,
@@ -10,7 +10,13 @@ import type {
 import { api } from "./api";
 import { CrudPage, type Field, type Option } from "./components/CrudPage";
 
-type PageKey = "articles" | "categories" | "units" | "packaging" | "articlePackaging";
+type PageKey =
+  | "articles"
+  | "categories"
+  | "units"
+  | "packaging"
+  | "articlePackaging"
+  | "articleConsumptions";
 
 const navigation: { key: PageKey; label: string }[] = [
   { key: "articles", label: "Catalogue" },
@@ -18,14 +24,11 @@ const navigation: { key: PageKey; label: string }[] = [
   { key: "units", label: "Unités" },
   { key: "packaging", label: "Conditionnement" },
   { key: "articlePackaging", label: "Conditionnement imbriqué" },
+  { key: "articleConsumptions", label: "Consommations" },
 ];
 
 const priceFormatter = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
-
-const articleKindOptions = async (): Promise<Option[]> => [
-  { value: "product", label: "Produit" },
-  { value: "service", label: "Service" },
-];
+const quantityFormatter = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 });
 
 const categoryOptions = async (): Promise<Option[]> =>
   (await api.categories.list()).map((item) => ({
@@ -66,15 +69,6 @@ const parentPackagingOptions = async (): Promise<Option[]> => {
 
 const articleFields: Field<Article>[] = [
   { key: "name", label: "Nom", required: true },
-  {
-    key: "kind",
-    label: "Type",
-    kind: "select",
-    options: articleKindOptions,
-    required: true,
-    default: "product",
-    parse: (raw) => raw as ArticleKind,
-  },
   { key: "category_id", label: "Catégorie", kind: "select", options: categoryOptions },
   { key: "unit_id", label: "Unité", kind: "select", options: unitOptions },
   {
@@ -119,7 +113,7 @@ const articlePackagingFields: Field<ArticlePackaging>[] = [
     options: articleOptions,
     required: true,
   },
-  { key: "packaging_id", label: "Type", kind: "select", options: packagingOptions },
+  { key: "packaging_id", label: "Conditionnement", kind: "select", options: packagingOptions },
   { key: "name", label: "Nom du niveau", required: true },
   {
     key: "parent_id",
@@ -139,6 +133,32 @@ const articlePackagingFields: Field<ArticlePackaging>[] = [
     default: 1,
   },
   { key: "base_unit_factor", label: "Facteur unité base", readonly: true },
+];
+
+const articleConsumptionFields: Field<ArticleConsumption>[] = [
+  {
+    key: "article_id",
+    label: "Service / article",
+    kind: "select",
+    options: articleOptions,
+    required: true,
+  },
+  {
+    key: "consumed_article_id",
+    label: "Article consommé",
+    kind: "select",
+    options: articleOptions,
+    required: true,
+    excludeSameAs: "article_id",
+  },
+  {
+    key: "quantity",
+    label: "Qté par service",
+    kind: "number",
+    required: true,
+    default: 1,
+    format: (value) => quantityFormatter.format(Number(value)),
+  },
 ];
 
 export default function App() {
@@ -189,11 +209,22 @@ export default function App() {
         />
       );
     }
+    if (current === "articleConsumptions") {
+      return (
+        <CrudPage
+          key={current}
+          title="Consommations"
+          subtitle="Articles consommés par un service : impression, reliure..."
+          resource={api.articleConsumptions}
+          fields={articleConsumptionFields}
+        />
+      );
+    }
     return (
       <CrudPage
         key={current}
         title="Catalogue"
-        subtitle="Produits et services, suivi stock, catégorie et unité"
+        subtitle="Articles, prix unitaire, seuil de stock et catégorie"
         resource={api.articles}
         fields={articleFields}
       />
@@ -205,7 +236,7 @@ export default function App() {
       <aside className="sidebar">
         <div className="brand">
           <strong>NovaChrono</strong>
-          <span>Produits & services</span>
+          <span>Catalogue & stock</span>
         </div>
         <div className="nav-label">CATALOGUE</div>
         <nav>
@@ -227,7 +258,7 @@ export default function App() {
         <header className="topbar">
           <div className="topbar-title">
             <strong>NovaChrono</strong>
-            <span>Produits • Services • Catégories • Unités</span>
+            <span>Articles • Catégories • Unités • Stock</span>
           </div>
           <div className="page-spacer" />
           <span className="badge">Base locale</span>

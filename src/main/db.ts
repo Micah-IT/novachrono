@@ -17,20 +17,23 @@ export function getDb(): DatabaseSync {
   database.exec("PRAGMA foreign_keys = ON");
   database.exec(SCHEMA);
 
-  // Les bases créées avant l'ajout du type n'ont pas encore la colonne.
+  // Migration douce des bases créées avec les versions précédentes.
   const columns = database.prepare("PRAGMA table_info(articles)").all() as { name: string }[];
-  if (!columns.some((column) => column.name === "kind")) {
-    database.exec("ALTER TABLE articles ADD COLUMN kind TEXT NOT NULL DEFAULT 'product'");
-  }
+  const hasKind = columns.some((column) => column.name === "kind");
   if (!columns.some((column) => column.name === "stockable")) {
     database.exec("ALTER TABLE articles ADD COLUMN stockable INTEGER NOT NULL DEFAULT 0");
-    database.exec("UPDATE articles SET stockable = 1 WHERE kind = 'product'");
+    if (hasKind) {
+      database.exec("UPDATE articles SET stockable = 1 WHERE kind = 'product'");
+    }
   }
   if (!columns.some((column) => column.name === "unit_price")) {
     database.exec("ALTER TABLE articles ADD COLUMN unit_price REAL NOT NULL DEFAULT 0");
   }
   if (!columns.some((column) => column.name === "min_stock")) {
     database.exec("ALTER TABLE articles ADD COLUMN min_stock REAL NOT NULL DEFAULT 0");
+  }
+  if (hasKind) {
+    database.exec("ALTER TABLE articles DROP COLUMN kind");
   }
 
   return database;
