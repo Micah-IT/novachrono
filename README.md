@@ -62,11 +62,12 @@ dépôt...). Les emplacements se créent dans la page **Emplacements**.
 Chaque opération écrit un mouvement dans `stock_movements`, avec une date
 modifiable (par défaut maintenant) qui pilote l'ordre FIFO :
 
-- **Entrée** : quantité et coût total saisis dans l'unité de base ou dans un
-  conditionnement. Le coût unitaire est calculé et une couche FIFO est créée.
-  Exemple : `1 ramette` à `25 000 Ar` = `500 feuilles` à `50 Ar/feuille`. Une
-  **référence** (lot) peut être saisie ou choisie parmi celles déjà utilisées
-  pour l'article ; une même référence peut regrouper plusieurs entrées.
+- **Entrée** : quantité et **coût unitaire** saisis dans l'unité choisie
+  (unité de base ou conditionnement). Le coût total et le coût par unité de base
+  sont calculés, puis une couche FIFO est créée. Exemple : `1 ramette` à
+  `25 000 Ar/ramette` = `500 feuilles` à `50 Ar/feuille`. Une **référence** (lot)
+  peut être saisie ou choisie parmi celles déjà utilisées pour l'article ; une
+  même référence peut regrouper plusieurs entrées.
 - **Sortie** : consomme les lots les plus anciens du même article et du même
   emplacement. Par défaut le FIFO prend le lot dont la première couche est la
   plus ancienne, puis ses couches dans l'ordre ; il est possible de forcer une

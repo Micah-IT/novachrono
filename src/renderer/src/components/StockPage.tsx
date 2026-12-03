@@ -578,7 +578,7 @@ function MovementsTable({
               <th>Article</th>
               <th>Emplacement</th>
               <th>Quantité</th>
-              <th>Coût</th>
+              <th>Coût total</th>
               <th>Référence</th>
               <th>Actions</th>
             </tr>
@@ -691,7 +691,7 @@ function OperationModal({
   );
   const [packagingId, setPackagingId] = useState("");
   const [quantity, setQuantity] = useState("1");
-  const [totalCost, setTotalCost] = useState("0");
+  const [unitPrice, setUnitPrice] = useState("0");
   const [occurredAt, setOccurredAt] = useState(nowDateInputValue());
   const [reference, setReference] = useState("");
   const [note, setNote] = useState("");
@@ -778,11 +778,18 @@ function OperationModal({
   );
   const factor = selectedPackaging?.base_unit_factor ?? 1;
   const quantityNumber = parseNumberSafe(quantity);
-  const costNumber = parseNumberSafe(totalCost);
+  const unitPriceNumber = parseNumberSafe(unitPrice);
   const baseQuantity =
     quantityNumber !== null && quantityNumber > 0 ? quantityNumber * factor : 0;
+  const totalCost =
+    quantityNumber !== null && quantityNumber > 0 && unitPriceNumber !== null
+      ? unitPriceNumber * quantityNumber
+      : 0;
   const unitCost =
-    baseQuantity > 0 && costNumber !== null ? costNumber / baseQuantity : 0;
+    factor > 0 && unitPriceNumber !== null ? unitPriceNumber / factor : 0;
+  const unitLabel = selectedPackaging
+    ? selectedPackaging.name
+    : "unité de base";
 
   const selectedIssueLot =
     issueLot === "" ? null : lots[Number(issueLot)] ?? null;
@@ -861,8 +868,14 @@ function OperationModal({
       if (operation !== "transfer" && parsedQuantity <= 0) {
         throw new Error("La quantité doit être supérieure à 0.");
       }
-      const parsedCost = parseNumber(totalCost, "Coût total");
-      if (parsedCost < 0) throw new Error("Le coût total ne peut pas être négatif.");
+      let parsedTotalCost = 0;
+      if (operation === "receive") {
+        const parsedUnitPrice = parseNumber(unitPrice, "Coût unitaire");
+        if (parsedUnitPrice < 0) {
+          throw new Error("Le coût unitaire ne peut pas être négatif.");
+        }
+        parsedTotalCost = parsedUnitPrice * parsedQuantity;
+      }
       if (!locationId) throw new Error("Choisissez un emplacement.");
       if (!occurredAt) throw new Error("Choisissez la date du mouvement.");
       const packaging = packagingId ? Number(packagingId) : null;
@@ -874,7 +887,7 @@ function OperationModal({
           location_id: Number(locationId),
           packaging_id: packaging,
           quantity: parsedQuantity,
-          total_cost: parsedCost,
+          total_cost: parsedTotalCost,
           occurred_at: occurredAt,
           reference: reference.trim() || null,
           note: note.trim() || null,
@@ -1110,23 +1123,26 @@ function OperationModal({
 
           {operation === "receive" && (
             <label>
-              <span>Coût total (Ar) *</span>
+              <span>Coût unitaire (Ar / {unitLabel}) *</span>
               <input
                 type="number"
                 min="0"
                 step="any"
-                value={totalCost}
-                onChange={(event) => setTotalCost(event.target.value)}
+                value={unitPrice}
+                onChange={(event) => setUnitPrice(event.target.value)}
               />
             </label>
           )}
 
-          {operation === "receive" && baseQuantity > 0 && (
-            <div className="form-hint">
-              Équivalent : {formatQuantity(baseQuantity)} unité(s) de base · coût
-              unitaire : {formatMoney(unitCost)}
-            </div>
-          )}
+          {operation === "receive" &&
+            baseQuantity > 0 &&
+            unitPriceNumber !== null && (
+              <div className="form-hint">
+                Total : {formatMoney(totalCost)} Ar ·{" "}
+                {formatQuantity(baseQuantity)} unité(s) de base ·{" "}
+                {formatMoney(unitCost)} Ar / unité de base.
+              </div>
+            )}
 
           {operation !== "receive" && operation !== "service" && (
             <div className="form-hint">
@@ -1281,12 +1297,16 @@ function EditMovementModal({
   const [packagingId, setPackagingId] = useState(
     movement.packaging_id ? String(movement.packaging_id) : "",
   );
-  const [quantity, setQuantity] = useState(
+  const initialQuantity =
     movement.packaging_id && movement.input_quantity !== null
-      ? String(movement.input_quantity)
-      : String(movement.quantity_base),
+      ? movement.input_quantity
+      : movement.quantity_base;
+  const [quantity, setQuantity] = useState(String(initialQuantity));
+  const [unitPrice, setUnitPrice] = useState(
+    initialQuantity > 0
+      ? String(Number((movement.total_cost / initialQuantity).toFixed(6)))
+      : "0",
   );
-  const [totalCost, setTotalCost] = useState(String(movement.total_cost));
   const [occurredAt, setOccurredAt] = useState(
     toDateInputValue(movement.occurred_at),
   );
@@ -1316,11 +1336,18 @@ function EditMovementModal({
   );
   const factor = selectedPackaging?.base_unit_factor ?? 1;
   const quantityNumber = parseNumberSafe(quantity);
-  const costNumber = parseNumberSafe(totalCost);
+  const unitPriceNumber = parseNumberSafe(unitPrice);
   const baseQuantity =
     quantityNumber !== null && quantityNumber > 0 ? quantityNumber * factor : 0;
+  const totalCost =
+    quantityNumber !== null && quantityNumber > 0 && unitPriceNumber !== null
+      ? unitPriceNumber * quantityNumber
+      : 0;
   const unitCost =
-    baseQuantity > 0 && costNumber !== null ? costNumber / baseQuantity : 0;
+    factor > 0 && unitPriceNumber !== null ? unitPriceNumber / factor : 0;
+  const unitLabel = selectedPackaging
+    ? selectedPackaging.name
+    : "unité de base";
 
   async function submit(event: FormEvent): Promise<void> {
     event.preventDefault();
@@ -1355,14 +1382,14 @@ function EditMovementModal({
         }
         payload.quantity = parsedQuantity;
         payload.packaging_id = packagingId ? Number(packagingId) : null;
-      }
 
-      if (movement.kind === "in") {
-        const parsedCost = parseNumber(totalCost, "Coût total");
-        if (parsedCost < 0) {
-          throw new Error("Le coût total ne peut pas être négatif.");
+        if (movement.kind === "in") {
+          const parsedUnitPrice = parseNumber(unitPrice, "Coût unitaire");
+          if (parsedUnitPrice < 0) {
+            throw new Error("Le coût unitaire ne peut pas être négatif.");
+          }
+          payload.total_cost = parsedUnitPrice * parsedQuantity;
         }
-        payload.total_cost = parsedCost;
       }
 
       await api.stock.updateMovement(movement.id, payload);
@@ -1439,19 +1466,20 @@ function EditMovementModal({
               {movement.kind === "in" && (
                 <>
                   <label>
-                    <span>Coût total (Ar) *</span>
+                    <span>Coût unitaire (Ar / {unitLabel}) *</span>
                     <input
                       type="number"
                       min="0"
                       step="any"
-                      value={totalCost}
-                      onChange={(event) => setTotalCost(event.target.value)}
+                      value={unitPrice}
+                      onChange={(event) => setUnitPrice(event.target.value)}
                     />
                   </label>
-                  {baseQuantity > 0 && (
+                  {baseQuantity > 0 && unitPriceNumber !== null && (
                     <div className="form-hint">
-                      Équivalent : {formatQuantity(baseQuantity)} unité(s) de base
-                      · coût unitaire : {formatMoney(unitCost)}
+                      Total : {formatMoney(totalCost)} Ar ·{" "}
+                      {formatQuantity(baseQuantity)} unité(s) de base ·{" "}
+                      {formatMoney(unitCost)} Ar / unité de base.
                     </div>
                   )}
                 </>
