@@ -7,6 +7,7 @@ import type {
   Category,
   CreateInventorySessionInput,
   CreateTradeDocumentInput,
+  CreateTradePaymentInput,
   InventoryLineInput,
   InventoryLineView,
   InventorySession,
@@ -36,6 +37,7 @@ import type {
   TradeDocument,
   TradeDocumentView,
   TradeKind,
+  TradePayment,
   UpdateTradeDocumentInput,
   Unit,
 } from "@shared/types";
@@ -107,6 +109,12 @@ const api: Api = {
     validate: (id: number) => ipcRenderer.invoke("trade:validate", id) as Promise<TradeDocument>,
     cancel: (id: number) => ipcRenderer.invoke("trade:cancel", id) as Promise<TradeDocument>,
     remove: (id: number) => ipcRenderer.invoke("trade:remove", id) as Promise<void>,
+    payments: (documentId: number) =>
+      ipcRenderer.invoke("trade:payments", documentId) as Promise<TradePayment[]>,
+    addPayment: (data: CreateTradePaymentInput) =>
+      ipcRenderer.invoke("trade:addPayment", data) as Promise<TradePayment>,
+    removePayment: (documentId: number, paymentId: number) =>
+      ipcRenderer.invoke("trade:removePayment", documentId, paymentId) as Promise<void>,
   },
 };
 

@@ -70,6 +70,9 @@ test("ancienne base : données conservées, kind migré vers stockable", () => {
       "stock-lots",
       "inventory-sessions",
       "trade-documents",
+      "trade-line-reference",
+      "trade-contact-and-optional-client",
+      "trade-payments",
     ]);
     assert.equal(backupLabel, "pre-migration");
 
@@ -97,7 +100,7 @@ test("base déjà migrée : aucune perte, versions enregistrées une fois", () =
     );
 
     const first = migrate(db, { schema: SCHEMA, backup: () => "backup.db" });
-    assert.equal(first.applied.length, 7);
+    assert.equal(first.applied.length, 10);
     const row = db.prepare("SELECT * FROM articles WHERE name = 'Couverture'").get();
     assert.equal(row.stockable, 1);
     assert.equal(row.unit_price, 100);
@@ -111,14 +114,21 @@ test("base déjà migrée : aucune perte, versions enregistrées une fois", () =
 test("base neuve : contraintes de consommation actives", () => {
   withDb((db) => {
     const first = migrate(db, { schema: SCHEMA });
-    assert.equal(first.applied.length, 7);
+    assert.equal(first.applied.length, 10);
     assert.equal(first.backupPath, null);
-    assert.equal(count(db, "schema_migrations"), 7);
+    assert.equal(count(db, "schema_migrations"), 10);
     assert.equal(columns(db, "articles").has("kind"), false);
     assert.equal(columns(db, "article_consumptions").has("consumed_packaging_id"), true);
     assert.equal(columns(db, "stock_movements").has("service_quantity"), true);
     assert.equal(columns(db, "stock_movements").has("reference_locked"), true);
     assert.equal(columns(db, "stock_layers").has("reference"), true);
+    assert.equal(columns(db, "trade_lines").has("reference"), true);
+    assert.equal(columns(db, "trade_lines").has("reference_locked"), true);
+    assert.equal(columns(db, "trade_documents").has("contact_name"), true);
+    assert.equal(columns(db, "trade_documents").has("contact_phone"), true);
+    assert.equal(columns(db, "trade_documents").has("paid_amount"), true);
+    assert.equal(columns(db, "trade_documents").has("payment_status"), true);
+    assert.equal(columns(db, "trade_payments").has("paid_at"), true);
 
     db.prepare("INSERT INTO articles (name) VALUES ('A')").run();
     db.prepare("INSERT INTO articles (name) VALUES ('B')").run();
@@ -186,6 +196,9 @@ test("migration 3 : conditionnement ajouté sur une base existante", () => {
       "stock-lots",
       "inventory-sessions",
       "trade-documents",
+      "trade-line-reference",
+      "trade-contact-and-optional-client",
+      "trade-payments",
     ]);
     assert.equal(columns(db, "article_consumptions").has("consumed_packaging_id"), true);
     assert.equal(columns(db, "stock_layers").has("remaining_base"), true);
@@ -318,7 +331,7 @@ test("migration 5 : référence des lots ajoutée sur une base v4", () => {
 
     const result = migrate(db, { schema: SCHEMA });
 
-    assert.deepEqual(result.applied, ["stock-lots", "inventory-sessions", "trade-documents"]);
+    assert.deepEqual(result.applied, ["stock-lots", "inventory-sessions", "trade-documents", "trade-line-reference", "trade-contact-and-optional-client", "trade-payments"]);
     assert.equal(columns(db, "stock_movements").has("reference_locked"), true);
     assert.equal(columns(db, "stock_layers").has("reference"), true);
     const layer = db.prepare("SELECT reference FROM stock_layers WHERE id = 1").get();

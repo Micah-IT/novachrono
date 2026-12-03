@@ -25,11 +25,14 @@ import {
   validateInventorySession,
 } from "./inventory";
 import {
+  addTradePayment,
   cancelTradeDocument,
   createTradeDocument,
   getTradeDocument,
   listTradeDocuments,
+  listTradePayments,
   removeTradeDocument,
+  removeTradePayment,
   updateTradeDocument,
   validateTradeDocument,
 } from "./trade";
@@ -40,6 +43,7 @@ import type {
   Category,
   CreateInventorySessionInput,
   CreateTradeDocumentInput,
+  CreateTradePaymentInput,
   InventoryLineInput,
   InventoryLineView,
   InventorySession,
@@ -69,6 +73,7 @@ import type {
   TradeDocumentView,
   TradeKind,
   TradeLineView,
+  TradePayment,
   UpdateTradeDocumentInput,
   Unit,
 } from "../shared/types";
@@ -549,5 +554,10 @@ export const repository = {
       transaction(() => cancelTradeDocument(getDb(), id)),
     remove: (id: number): void =>
       transaction(() => removeTradeDocument(getDb(), id)),
+    payments: (documentId: number): TradePayment[] => listTradePayments(getDb(), documentId),
+    addPayment: (data: CreateTradePaymentInput): TradePayment =>
+      transaction(() => addTradePayment(getDb(), data)),
+    removePayment: (documentId: number, paymentId: number): void =>
+      transaction(() => removeTradePayment(getDb(), documentId, paymentId)),
   },
 };

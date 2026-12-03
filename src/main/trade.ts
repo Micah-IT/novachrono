@@ -2,11 +2,13 @@ import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type {
   CreateTradeDocumentInput,
+  CreateTradePaymentInput,
   TradeDocument,
   TradeDocumentView,
   TradeKind,
   TradeLineInput,
   TradeLineView,
+  TradePayment,
   UpdateTradeDocumentInput,
 } from "../shared/types";
 import { roundQuantity } from "./consumption.ts";
@@ -60,7 +62,11 @@ function normalizeDate(value: string): string {
   return date.toISOString().slice(0, 10);
 }
 
-function assertPartnerKind(db: DatabaseSync, partnerId: number, kind: TradeKind): void {
+function assertPartnerKind(db: DatabaseSync, partnerId: number | null, kind: TradeKind): void {
+  if (partnerId === null) {
+    if (kind === "purchase") throw new Error("Le fournisseur est obligatoire pour un achat.");
+    return;
+  }
   const row = db
     .prepare("SELECT kind FROM partners WHERE id = ?")
     .get(partnerId) as { kind: string } | undefined;
@@ -72,12 +78,17 @@ function assertPartnerKind(db: DatabaseSync, partnerId: number, kind: TradeKind)
   if (!ok) throw new Error("Le type de tiers ne correspond pas au document.");
 }
 
+function normalizeContact(value: string | null | undefined): string | null {
+  const text = value?.trim() ?? "";
+  return text.length > 0 ? text : null;
+}
+
 function assertLocation(db: DatabaseSync, locationId: number): void {
   const row = db.prepare("SELECT id FROM stock_locations WHERE id = ?").get(locationId);
   if (!row) throw new Error("Emplacement introuvable.");
 }
 
-function normalizeLines(db: DatabaseSync, lines: TradeLineInput[], kind: TradeKind) {
+function normalizeLines(db: DatabaseSync, lines: TradeLineInput[], _kind: TradeKind) {
   if (!lines.length) throw new Error("Ajoutez au moins une ligne.");
   return lines.map((line) => {
     const article = db
@@ -104,12 +115,16 @@ function normalizeLines(db: DatabaseSync, lines: TradeLineInput[], kind: TradeKi
     }
     const quantity = roundQuantity(line.quantity);
     const unit_price = roundQuantity(line.unit_price);
+    const reference = line.reference?.trim() || null;
+    const reference_locked = line.lot_locked === true || reference !== null ? 1 : 0;
     return {
       article_id: line.article_id,
       packaging_id: line.packaging_id ?? null,
       quantity,
       unit_price,
       line_total: roundQuantity(quantity * unit_price),
+      reference,
+      reference_locked: reference_locked as 0 | 1,
       note: line.note?.trim() || null,
     };
   });
@@ -118,12 +133,22 @@ function normalizeLines(db: DatabaseSync, lines: TradeLineInput[], kind: TradeKi
 function replaceLines(db: DatabaseSync, documentId: number, lines: ReturnType<typeof normalizeLines>) {
   db.prepare("DELETE FROM trade_lines WHERE document_id = ?").run(documentId);
   const insert = db.prepare(
-    `INSERT INTO trade_lines (document_id, article_id, packaging_id, quantity, unit_price, line_total, note)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO trade_lines (document_id, article_id, packaging_id, quantity, unit_price, line_total, reference, reference_locked, note)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   let total = 0;
   for (const line of lines) {
-    insert.run(documentId, line.article_id, line.packaging_id, line.quantity, line.unit_price, line.line_total, line.note);
+    insert.run(
+      documentId,
+      line.article_id,
+      line.packaging_id,
+      line.quantity,
+      line.unit_price,
+      line.line_total,
+      line.reference,
+      line.reference_locked,
+      line.note,
+    );
     total += line.line_total;
   }
   db.prepare("UPDATE trade_documents SET total_amount = ? WHERE id = ?").run(roundQuantity(total), documentId);
@@ -134,9 +159,12 @@ export function listTradeDocuments(db: DatabaseSync, kind?: TradeKind): TradeDoc
   const params = kind ? [kind] : [];
   return db
     .prepare(
-      `SELECT d.*, p.name AS partner_name, l.name AS location_name, COUNT(tl.id) AS line_count
+      `SELECT d.*,
+              COALESCE(p.name, NULLIF(TRIM(d.contact_name), ''), 'Client comptoir') AS partner_name,
+              l.name AS location_name,
+              COUNT(tl.id) AS line_count
        FROM trade_documents d
-       JOIN partners p ON p.id = d.partner_id
+       LEFT JOIN partners p ON p.id = d.partner_id
        JOIN stock_locations l ON l.id = d.location_id
        LEFT JOIN trade_lines tl ON tl.document_id = d.id
        ${where}
@@ -149,9 +177,12 @@ export function listTradeDocuments(db: DatabaseSync, kind?: TradeKind): TradeDoc
 export function getTradeDocument(db: DatabaseSync, id: number): { document: TradeDocumentView; lines: TradeLineView[] } {
   const document = db
     .prepare(
-      `SELECT d.*, p.name AS partner_name, l.name AS location_name, COUNT(tl.id) AS line_count
+      `SELECT d.*,
+              COALESCE(p.name, NULLIF(TRIM(d.contact_name), ''), 'Client comptoir') AS partner_name,
+              l.name AS location_name,
+              COUNT(tl.id) AS line_count
        FROM trade_documents d
-       JOIN partners p ON p.id = d.partner_id
+       LEFT JOIN partners p ON p.id = d.partner_id
        JOIN stock_locations l ON l.id = d.location_id
        LEFT JOIN trade_lines tl ON tl.document_id = d.id
        WHERE d.id = ?
@@ -175,18 +206,20 @@ export function getTradeDocument(db: DatabaseSync, id: number): { document: Trad
 export function createTradeDocument(db: DatabaseSync, input: CreateTradeDocumentInput): TradeDocument {
   return withSavepoint(db, () => {
     if (input.kind !== "purchase" && input.kind !== "sale") throw new Error("Type de document invalide.");
-    assertPartnerKind(db, input.partner_id, input.kind);
+    assertPartnerKind(db, input.partner_id ?? null, input.kind);
     assertLocation(db, input.location_id);
     const lines = normalizeLines(db, input.lines, input.kind);
     const reference = nextReference(db, input.kind);
     const date = normalizeDate(input.date);
     const note = input.note?.trim() || null;
+    const contactName = normalizeContact(input.contact_name);
+    const contactPhone = normalizeContact(input.contact_phone);
     const info = db
       .prepare(
-        `INSERT INTO trade_documents (reference, kind, partner_id, location_id, status, date, note, total_amount)
-         VALUES (?, ?, ?, ?, 'draft', ?, ?, 0)`,
+        `INSERT INTO trade_documents (reference, kind, partner_id, contact_name, contact_phone, location_id, status, date, note, total_amount)
+         VALUES (?, ?, ?, ?, ?, ?, 'draft', ?, ?, 0)`,
       )
-      .run(reference, input.kind, input.partner_id, input.location_id, date, note);
+      .run(reference, input.kind, input.partner_id ?? null, contactName, contactPhone, input.location_id, date, note);
     const id = Number(info.lastInsertRowid);
     replaceLines(db, id, lines);
     return getDocument(db, id);
@@ -197,20 +230,27 @@ export function updateTradeDocument(db: DatabaseSync, id: number, input: UpdateT
   return withSavepoint(db, () => {
     const doc = getDocument(db, id);
     if (doc.status !== "draft") throw new Error("Seul un brouillon peut être modifié.");
-    const partnerId = input.partner_id ?? doc.partner_id;
+    const partnerId = input.partner_id !== undefined ? input.partner_id : doc.partner_id;
+    const contactName = input.contact_name !== undefined ? normalizeContact(input.contact_name) : doc.contact_name;
+    const contactPhone = input.contact_phone !== undefined ? normalizeContact(input.contact_phone) : doc.contact_phone;
     const locationId = input.location_id ?? doc.location_id;
     const date = input.date ? normalizeDate(input.date) : doc.date;
     const note = input.note !== undefined ? (input.note?.trim() || null) : doc.note;
     assertPartnerKind(db, partnerId, doc.kind);
     assertLocation(db, locationId);
     db.prepare(
-      "UPDATE trade_documents SET partner_id = ?, location_id = ?, date = ?, note = ? WHERE id = ?",
-    ).run(partnerId, locationId, date, note, id);
+      "UPDATE trade_documents SET partner_id = ?, contact_name = ?, contact_phone = ?, location_id = ?, date = ?, note = ? WHERE id = ?",
+    ).run(partnerId, contactName, contactPhone, locationId, date, note, id);
     if (input.lines) {
       const lines = normalizeLines(db, input.lines, doc.kind);
       replaceLines(db, id, lines);
     }
-    return getDocument(db, id);
+    refreshDocumentPayment(db, id);
+    const updated = getDocument(db, id);
+    if (updated.paid_amount > updated.total_amount + 0.0001) {
+      throw new Error("Le total ne peut pas être inférieur aux paiements déjà enregistrés.");
+    }
+    return updated;
   });
 }
 
@@ -226,10 +266,13 @@ export function validateTradeDocument(db: DatabaseSync, id: number): TradeDocume
       quantity: number;
       unit_price: number;
       line_total: number;
+      reference: string | null;
+      reference_locked: 0 | 1;
     }>;
     if (!lines.length) throw new Error("Le document ne contient aucune ligne.");
 
     const groupNote = `${doc.kind === "purchase" ? "Achat" : "Vente"} ${doc.reference}`;
+    const occurredAt = `${doc.date}T23:59:59`;
     for (const line of lines) {
       if (doc.kind === "purchase") {
         receiveStock(db, {
@@ -238,9 +281,9 @@ export function validateTradeDocument(db: DatabaseSync, id: number): TradeDocume
           packaging_id: line.packaging_id,
           quantity: line.quantity,
           total_cost: line.line_total,
-          reference: doc.reference,
+          reference: line.reference ?? doc.reference,
           note: groupNote,
-          occurred_at: doc.date,
+          occurred_at: occurredAt,
         });
       } else {
         issueStock(db, {
@@ -248,8 +291,10 @@ export function validateTradeDocument(db: DatabaseSync, id: number): TradeDocume
           location_id: doc.location_id,
           packaging_id: line.packaging_id,
           quantity: line.quantity,
+          reference: line.reference,
+          lot_locked: line.reference_locked === 1,
           note: groupNote,
-          occurred_at: doc.date,
+          occurred_at: occurredAt,
         });
       }
     }
@@ -269,6 +314,72 @@ export function cancelTradeDocument(db: DatabaseSync, id: number): TradeDocument
       "UPDATE trade_documents SET status = 'cancelled', cancelled_at = ? WHERE id = ?",
     ).run(now(), id);
     return getDocument(db, id);
+  });
+}
+
+function refreshDocumentPayment(db: DatabaseSync, documentId: number): void {
+  const row = db
+    .prepare("SELECT COALESCE(SUM(amount), 0) AS paid FROM trade_payments WHERE document_id = ?")
+    .get(documentId) as { paid: number };
+  const doc = getDocument(db, documentId);
+  const paid = roundQuantity(Number(row.paid) || 0);
+  const total = roundQuantity(doc.total_amount);
+  const status = paid <= 0 ? "unpaid" : paid + 0.0001 >= total ? "paid" : "partial";
+  db.prepare("UPDATE trade_documents SET paid_amount = ?, payment_status = ? WHERE id = ?").run(
+    paid,
+    status,
+    documentId,
+  );
+}
+
+export function listTradePayments(db: DatabaseSync, documentId: number): TradePayment[] {
+  getDocument(db, documentId);
+  return db
+    .prepare("SELECT * FROM trade_payments WHERE document_id = ? ORDER BY paid_at DESC, id DESC")
+    .all(documentId) as unknown as TradePayment[];
+}
+
+export function addTradePayment(db: DatabaseSync, input: CreateTradePaymentInput): TradePayment {
+  return withSavepoint(db, () => {
+    const doc = getDocument(db, input.document_id);
+    if (doc.status === "cancelled") {
+      throw new Error("Impossible d'ajouter un paiement à un document annulé.");
+    }
+    if (!Number.isFinite(input.amount) || input.amount <= 0) {
+      throw new Error("Le montant du paiement doit être supérieur à 0.");
+    }
+    const paidRow = db
+      .prepare("SELECT COALESCE(SUM(amount), 0) AS paid FROM trade_payments WHERE document_id = ?")
+      .get(input.document_id) as { paid: number };
+    const remaining = roundQuantity(doc.total_amount - (Number(paidRow.paid) || 0));
+    if (roundQuantity(input.amount) > remaining + 0.0001) {
+      throw new Error(`Le montant dépasse le reste à payer (${remaining.toFixed(2)}).`);
+    }
+    const paidAt = normalizeDate(input.paid_at);
+    const info = db
+      .prepare("INSERT INTO trade_payments (document_id, amount, paid_at, note) VALUES (?, ?, ?, ?)")
+      .run(
+        input.document_id,
+        roundQuantity(input.amount),
+        paidAt,
+        input.note?.trim() || null,
+      );
+    refreshDocumentPayment(db, doc.id);
+    const payment = db
+      .prepare("SELECT * FROM trade_payments WHERE id = ?")
+      .get(Number(info.lastInsertRowid)) as unknown as TradePayment;
+    return payment;
+  });
+}
+
+export function removeTradePayment(db: DatabaseSync, documentId: number, paymentId: number): void {
+  withSavepoint(db, () => {
+    const payment = db
+      .prepare("SELECT id FROM trade_payments WHERE id = ? AND document_id = ?")
+      .get(paymentId, documentId);
+    if (!payment) throw new Error("Paiement introuvable.");
+    db.prepare("DELETE FROM trade_payments WHERE id = ?").run(paymentId);
+    refreshDocumentPayment(db, documentId);
   });
 }
 

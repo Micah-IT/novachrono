@@ -271,6 +271,7 @@ export interface InventoryApi {
 export type PartnerKind = "supplier" | "customer" | "both";
 export type TradeKind = "purchase" | "sale";
 export type TradeStatus = "draft" | "validated" | "cancelled";
+export type PaymentStatus = "unpaid" | "partial" | "paid";
 
 export interface Partner {
   id: number;
@@ -286,12 +287,16 @@ export interface TradeDocument {
   id: number;
   reference: string;
   kind: TradeKind;
-  partner_id: number;
+  partner_id: number | null;
+  contact_name: string | null;
+  contact_phone: string | null;
   location_id: number;
   status: TradeStatus;
   date: string;
   note: string | null;
   total_amount: number;
+  paid_amount: number;
+  payment_status: PaymentStatus;
   created_at: string;
   validated_at: string | null;
   cancelled_at: string | null;
@@ -305,6 +310,8 @@ export interface TradeLine {
   quantity: number;
   unit_price: number;
   line_total: number;
+  reference: string | null;
+  reference_locked: 0 | 1;
   note: string | null;
 }
 
@@ -326,12 +333,16 @@ export interface TradeLineInput {
   packaging_id: number | null;
   quantity: number;
   unit_price: number;
+  reference?: string | null;
+  lot_locked?: boolean;
   note?: string | null;
 }
 
 export interface CreateTradeDocumentInput {
   kind: TradeKind;
-  partner_id: number;
+  partner_id: number | null;
+  contact_name?: string | null;
+  contact_phone?: string | null;
   location_id: number;
   date: string;
   note?: string | null;
@@ -339,11 +350,29 @@ export interface CreateTradeDocumentInput {
 }
 
 export interface UpdateTradeDocumentInput {
-  partner_id?: number;
+  partner_id?: number | null;
+  contact_name?: string | null;
+  contact_phone?: string | null;
   location_id?: number;
   date?: string;
   note?: string | null;
   lines?: TradeLineInput[];
+}
+
+export interface TradePayment {
+  id: number;
+  document_id: number;
+  amount: number;
+  paid_at: string;
+  note: string | null;
+  created_at: string;
+}
+
+export interface CreateTradePaymentInput {
+  document_id: number;
+  amount: number;
+  paid_at: string;
+  note?: string | null;
 }
 
 export interface TradeApi {
@@ -354,6 +383,9 @@ export interface TradeApi {
   validate(id: number): Promise<TradeDocument>;
   cancel(id: number): Promise<TradeDocument>;
   remove(id: number): Promise<void>;
+  payments(documentId: number): Promise<TradePayment[]>;
+  addPayment(data: CreateTradePaymentInput): Promise<TradePayment>;
+  removePayment(documentId: number, paymentId: number): Promise<void>;
 }
 
 export type NewStockLocation = Omit<StockLocation, "id">;

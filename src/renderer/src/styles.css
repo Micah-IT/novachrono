@@ -537,6 +537,72 @@ th[aria-sort="descending"] .sort-button svg {
   text-align: center;
 }
 
+.table-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid #e5e7eb;
+  background: #f9fafb;
+}
+
+.table-toolbar .pagination-info {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+.search-input {
+  width: 280px;
+  max-width: 100%;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  padding: 8px 11px;
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+  background: #ffffff;
+}
+
+.search-input:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+th.sortable {
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+th.sortable:hover {
+  color: #2563eb;
+}
+
+.sort-mark {
+  font-size: 11px;
+  opacity: 0.55;
+  margin-left: 2px;
+}
+
+.page-btn {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  color: #374151;
+  background: #ffffff;
+  cursor: pointer;
+}
+
+.page-btn:hover:not(:disabled) {
+  border-color: #bfdbfe;
+  color: #2563eb;
+  background: #eff6ff;
+}
+
 button.with-icon {
   display: inline-flex;
   align-items: center;
@@ -601,6 +667,12 @@ td.empty {
   overflow: hidden;
 }
 
+.modal.modal-wide {
+  width: min(1240px, calc(100vw - 32px));
+  height: calc(100vh - 48px);
+  max-height: calc(100vh - 48px);
+}
+
 .modal-header {
   display: flex;
   align-items: center;
@@ -629,12 +701,24 @@ td.empty {
 
 .modal-body {
   min-height: 0;
-  overflow: auto;
+  overflow: hidden;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.modal-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .form {
   display: flex;
   flex-direction: column;
+  flex: 1;
+  min-height: 0;
 }
 
 .form-fields {
@@ -642,6 +726,9 @@ td.empty {
   flex-direction: column;
   gap: 12px;
   padding: 18px;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
 }
 
 .form label {
@@ -1101,4 +1188,321 @@ td.num.bad {
   .stock-actions button {
     flex: 1 1 auto;
   }
+}
+
+/* ---------- Paiements ---------- */
+.payment-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 16px;
+  padding: 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  background: #f9fafb;
+}
+
+.payment-summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.payment-summary span {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #6b7280;
+}
+
+.payment-summary strong {
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.payment-progress {
+  height: 7px;
+  border-radius: 999px;
+  background: #e5e7eb;
+  overflow: hidden;
+}
+
+.payment-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #2563eb;
+  transition: width 160ms ease;
+}
+
+.payment-status-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.payment-history {
+  max-height: 230px;
+  overflow: auto;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+}
+
+.payment-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #f9fafb;
+}
+
+.payment-table td,
+.payment-table th {
+  padding: 8px 10px;
+  font-size: 12px;
+}
+
+.payment-table td:nth-child(3) {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.payment-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.payment-form-grid .payment-note {
+  grid-column: 1 / -1;
+}
+
+/* ---------- Impression ---------- */
+.print-sheet {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+
+  html,
+  body,
+  #root {
+    height: auto;
+    overflow: visible;
+    background: #ffffff;
+  }
+
+  body > #root {
+    display: none;
+  }
+
+  .print-sheet {
+    display: block;
+    color: #111827;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+
+  .print-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 24px;
+    padding-bottom: 12px;
+    border-bottom: 2px solid #111827;
+  }
+
+  .print-head h1 {
+    margin: 0;
+    font-size: 22px;
+    letter-spacing: -0.02em;
+  }
+
+  .print-head span {
+    color: #4b5563;
+    font-size: 11px;
+  }
+
+  .print-doc-title {
+    text-align: right;
+  }
+
+  .print-doc-title h2 {
+    margin: 0 0 2px;
+    font-size: 16px;
+  }
+
+  .print-doc-title strong {
+    font-size: 13px;
+  }
+
+  .print-info {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 24px;
+    padding: 14px 0;
+  }
+
+  .print-info > div {
+    display: flex;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .print-info span {
+    min-width: 90px;
+    font-weight: 700;
+    color: #4b5563;
+  }
+
+  .print-info strong {
+    font-weight: 400;
+    overflow-wrap: anywhere;
+  }
+
+  .print-note {
+    grid-column: 1 / -1;
+  }
+
+  .print-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 8px;
+  }
+
+  .print-table th,
+  .print-table td {
+    padding: 6px 8px;
+    border: 1px solid #d1d5db;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .print-table th {
+    background: #f3f4f6;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+
+  .print-table .num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .print-bottom {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 24px;
+    margin-top: 14px;
+  }
+
+  .print-payment {
+    display: flex;
+    gap: 24px;
+  }
+
+  .print-payment > div {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .print-payment span,
+  .print-total span {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: #4b5563;
+  }
+
+  .print-total {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    padding: 8px 12px;
+    border: 2px solid #111827;
+  }
+
+  .print-total strong {
+    font-size: 16px;
+  }
+
+  .print-footer {
+    margin-top: 28px;
+    padding-top: 8px;
+    border-top: 1px solid #d1d5db;
+    color: #6b7280;
+    font-size: 10px;
+    text-align: center;
+  }
+}
+
+@media (max-width: 700px) {
+  .payment-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .payment-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .payment-form-grid .payment-note {
+    grid-column: auto;
+  }
+}
+
+.trade-table th:last-child,
+.trade-table td.actions {
+  width: 158px;
+  min-width: 158px;
+  max-width: 158px;
+}
+
+.payment-table th:last-child,
+.payment-table td.actions {
+  position: static;
+  width: 44px;
+  min-width: 44px;
+  max-width: 44px;
+  padding: 2px 6px;
+  background: transparent;
+  box-shadow: none;
+}
+
+.trade-detail-table th:first-child,
+.trade-detail-table td:first-child {
+  position: static;
+  width: auto;
+  min-width: 0;
+  max-width: 320px;
+  padding: 12px 14px;
+  box-shadow: none;
+}
+
+.trade-detail-table th:last-child {
+  position: static;
+  width: auto;
+  min-width: 0;
+  max-width: 320px;
+  box-shadow: none;
+}
+
+.payment-table th:first-child,
+.payment-table td:first-child {
+  position: static;
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  padding: 8px 10px;
+  box-shadow: none;
 }

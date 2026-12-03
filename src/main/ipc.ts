@@ -82,4 +82,11 @@ export function registerIpc(): void {
   ipcMain.handle("trade:validate", (_event, id: number) => repository.trade.validate(id));
   ipcMain.handle("trade:cancel", (_event, id: number) => repository.trade.cancel(id));
   ipcMain.handle("trade:remove", (_event, id: number) => repository.trade.remove(id));
+  ipcMain.handle("trade:payments", (_event, documentId: number) =>
+    repository.trade.payments(documentId),
+  );
+  ipcMain.handle("trade:addPayment", (_event, data) => repository.trade.addPayment(data));
+  ipcMain.handle("trade:removePayment", (_event, documentId: number, paymentId: number) =>
+    repository.trade.removePayment(documentId, paymentId),
+  );
 }
