@@ -114,4 +114,37 @@ CREATE INDEX IF NOT EXISTS idx_layers_reference ON stock_layers(article_id, loca
 CREATE INDEX IF NOT EXISTS idx_layers_movement ON stock_layers(movement_id);
 CREATE INDEX IF NOT EXISTS idx_allocations_movement ON stock_movement_allocations(movement_id);
 CREATE INDEX IF NOT EXISTS idx_allocations_layer ON stock_movement_allocations(layer_id);
+
+CREATE TABLE IF NOT EXISTS inventory_sessions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  reference TEXT NOT NULL UNIQUE,
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'in_progress', 'validated', 'cancelled')),
+  location_id INTEGER NOT NULL REFERENCES stock_locations(id) ON DELETE RESTRICT,
+  scope TEXT NOT NULL DEFAULT 'full' CHECK (scope IN ('full', 'partial')),
+  note TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  started_at TEXT,
+  validated_at TEXT,
+  cancelled_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS inventory_lines (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_id INTEGER NOT NULL REFERENCES inventory_sessions(id) ON DELETE CASCADE,
+  article_id INTEGER NOT NULL REFERENCES articles(id) ON DELETE RESTRICT,
+  location_id INTEGER NOT NULL REFERENCES stock_locations(id) ON DELETE RESTRICT,
+  lot_reference TEXT,
+  expected_base REAL NOT NULL DEFAULT 0 CHECK (expected_base >= 0),
+  counted_base REAL CHECK (counted_base >= 0),
+  delta_base REAL,
+  unit_cost_base REAL NOT NULL DEFAULT 0 CHECK (unit_cost_base >= 0),
+  adjustment_movement_id INTEGER REFERENCES stock_movements(id) ON DELETE SET NULL,
+  note TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_inventory_sessions_location ON inventory_sessions(location_id);
+CREATE INDEX IF NOT EXISTS idx_inventory_sessions_status ON inventory_sessions(status);
+CREATE INDEX IF NOT EXISTS idx_inventory_lines_session ON inventory_lines(session_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_inventory_lines_unique
+  ON inventory_lines(session_id, article_id, location_id, COALESCE(lot_reference, ''));
 `;

@@ -5,6 +5,11 @@ import type {
   ArticleConsumption,
   ArticlePackaging,
   Category,
+  CreateInventorySessionInput,
+  InventoryLineInput,
+  InventoryLineView,
+  InventorySession,
+  InventorySessionView,
   NewArticle,
   NewArticleConsumption,
   NewArticlePackaging,
@@ -67,6 +72,19 @@ const api: Api = {
       ipcRenderer.invoke("stock:updateMovement", id, data) as Promise<StockMovement>,
     removeMovement: (id: number) =>
       ipcRenderer.invoke("stock:removeMovement", id) as Promise<void>,
+  },
+  inventory: {
+    sessions: () => ipcRenderer.invoke("inventory:sessions") as Promise<InventorySessionView[]>,
+    get: (id: number) =>
+      ipcRenderer.invoke("inventory:get", id) as Promise<{ session: InventorySessionView; lines: InventoryLineView[] }>,
+    create: (data: CreateInventorySessionInput) =>
+      ipcRenderer.invoke("inventory:create", data) as Promise<InventorySession>,
+    start: (id: number) => ipcRenderer.invoke("inventory:start", id) as Promise<InventorySession>,
+    updateLines: (sessionId: number, lines: InventoryLineInput[]) =>
+      ipcRenderer.invoke("inventory:updateLines", sessionId, lines) as Promise<InventoryLineView[]>,
+    validate: (id: number) => ipcRenderer.invoke("inventory:validate", id) as Promise<InventorySession>,
+    cancel: (id: number) => ipcRenderer.invoke("inventory:cancel", id) as Promise<InventorySession>,
+    remove: (id: number) => ipcRenderer.invoke("inventory:remove", id) as Promise<void>,
   },
 };
 

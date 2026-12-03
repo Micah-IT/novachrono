@@ -56,4 +56,17 @@ export function registerIpc(): void {
   ipcMain.handle("stock:removeMovement", (_event, id: number) =>
     repository.stock.removeMovement(id),
   );
+
+  ipcMain.handle("inventory:sessions", () => repository.inventory.sessions());
+  ipcMain.handle("inventory:get", (_event, id: number) => repository.inventory.get(id));
+  ipcMain.handle("inventory:create", (_event, data) => repository.inventory.create(data));
+  ipcMain.handle("inventory:start", (_event, id: number) => repository.inventory.start(id));
+  ipcMain.handle("inventory:updateLines", (_event, sessionId: number, lines) =>
+    repository.inventory.updateLines(sessionId, lines),
+  );
+  ipcMain.handle("inventory:validate", (_event, id: number) =>
+    repository.inventory.validate(id),
+  );
+  ipcMain.handle("inventory:cancel", (_event, id: number) => repository.inventory.cancel(id));
+  ipcMain.handle("inventory:remove", (_event, id: number) => repository.inventory.remove(id));
 }

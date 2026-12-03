@@ -989,6 +989,34 @@ td.empty {
   color: #b91c1c;
 }
 
+.link-button {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: #2563eb;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.link-button:hover {
+  text-decoration: underline;
+}
+
+.row-selected td {
+  background: #eff6ff;
+}
+
+td.num.ok {
+  color: #047857;
+  font-weight: 700;
+}
+
+td.num.bad {
+  color: #b91c1c;
+  font-weight: 700;
+}
+
 @media (max-width: 700px) {
   .stock-toolbar {
     align-items: stretch;

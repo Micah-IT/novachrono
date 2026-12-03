@@ -14,11 +14,26 @@ import {
   transferStock,
   updateStockMovement,
 } from "./stock";
+import {
+  cancelInventorySession,
+  createInventorySession,
+  getInventorySession,
+  listInventorySessions,
+  removeInventorySession,
+  startInventorySession,
+  updateInventoryLines,
+  validateInventorySession,
+} from "./inventory";
 import type {
   Article,
   ArticleConsumption,
   ArticlePackaging,
   Category,
+  CreateInventorySessionInput,
+  InventoryLineInput,
+  InventoryLineView,
+  InventorySession,
+  InventorySessionView,
   NewArticle,
   NewArticleConsumption,
   NewArticlePackaging,
@@ -477,5 +492,23 @@ export const repository = {
       transaction(() => updateStockMovement(getDb(), id, data)),
     removeMovement: (id: number): void =>
       transaction(() => removeStockMovement(getDb(), id)),
+  },
+
+  inventory: {
+    sessions: (): InventorySessionView[] => listInventorySessions(getDb()),
+    get: (id: number): { session: InventorySessionView; lines: InventoryLineView[] } =>
+      getInventorySession(getDb(), id),
+    create: (data: CreateInventorySessionInput): InventorySession =>
+      transaction(() => createInventorySession(getDb(), data)),
+    start: (id: number): InventorySession =>
+      transaction(() => startInventorySession(getDb(), id)),
+    updateLines: (sessionId: number, lines: InventoryLineInput[]): InventoryLineView[] =>
+      transaction(() => updateInventoryLines(getDb(), sessionId, lines)),
+    validate: (id: number): InventorySession =>
+      transaction(() => validateInventorySession(getDb(), id)),
+    cancel: (id: number): InventorySession =>
+      transaction(() => cancelInventorySession(getDb(), id)),
+    remove: (id: number): void =>
+      transaction(() => removeInventorySession(getDb(), id)),
   },
 };

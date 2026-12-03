@@ -426,8 +426,7 @@ export function CrudPage<T extends { id: number }, C>({
                 <tr key={row.id}>
                   <td className="num">{row.id}</td>
                   {fields.map((field) => {
-                    const numeric =
-                      field.kind === "number" || typeof row[field.key] === "number";
+                    const numeric = field.kind === "number";
                     return (
                       <td
                         key={field.key}

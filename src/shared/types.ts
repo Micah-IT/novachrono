@@ -202,6 +202,72 @@ export interface StockApi {
   removeMovement(id: number): Promise<void>;
 }
 
+export type InventoryStatus = "draft" | "in_progress" | "validated" | "cancelled";
+export type InventoryScope = "full" | "partial";
+
+export interface InventorySession {
+  id: number;
+  reference: string;
+  status: InventoryStatus;
+  location_id: number;
+  scope: InventoryScope;
+  note: string | null;
+  created_at: string;
+  started_at: string | null;
+  validated_at: string | null;
+  cancelled_at: string | null;
+}
+
+export interface InventoryLine {
+  id: number;
+  session_id: number;
+  article_id: number;
+  location_id: number;
+  lot_reference: string | null;
+  expected_base: number;
+  counted_base: number | null;
+  delta_base: number | null;
+  unit_cost_base: number;
+  adjustment_movement_id: number | null;
+  note: string | null;
+}
+
+export interface InventoryLineView extends InventoryLine {
+  article_name: string;
+  unit_name: string | null;
+  location_name: string;
+}
+
+export interface InventorySessionView extends InventorySession {
+  location_name: string;
+  line_count: number;
+  counted_count: number;
+  discrepancy_count: number;
+}
+
+export interface CreateInventorySessionInput {
+  location_id: number;
+  scope: InventoryScope;
+  note?: string | null;
+}
+
+export interface InventoryLineInput {
+  id: number;
+  counted_base: number | null;
+  note?: string | null;
+}
+
+export interface InventoryApi {
+  sessions(): Promise<InventorySessionView[]>;
+  get(id: number): Promise<{ session: InventorySessionView; lines: InventoryLineView[] }>;
+  create(data: CreateInventorySessionInput): Promise<InventorySession>;
+  start(id: number): Promise<InventorySession>;
+  updateLines(sessionId: number, lines: InventoryLineInput[]): Promise<InventoryLineView[]>;
+  validate(id: number): Promise<InventorySession>;
+  cancel(id: number): Promise<InventorySession>;
+  remove(id: number): Promise<void>;
+}
+
 export type NewStockLocation = Omit<StockLocation, "id">;
 
 export type NewCategory = Omit<Category, "id">;
@@ -227,4 +293,5 @@ export interface Api {
   articleConsumptions: Resource<ArticleConsumption, NewArticleConsumption>;
   stockLocations: Resource<StockLocation, NewStockLocation>;
   stock: StockApi;
+  inventory: InventoryApi;
 }

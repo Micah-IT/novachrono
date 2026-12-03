@@ -10,6 +10,7 @@ import {
   unitFields,
 } from "./catalog/fields";
 import { CrudPage } from "./components/CrudPage";
+import InventoryPage from "./components/InventoryPage";
 import StockPage from "./components/StockPage";
 
 type PageKey =
@@ -20,7 +21,8 @@ type PageKey =
   | "articlePackaging"
   | "articleConsumptions"
   | "stock"
-  | "stockLocations";
+  | "stockLocations"
+  | "inventory";
 
 const navigation: { key: PageKey; label: string }[] = [
   { key: "articles", label: "Catalogue" },
@@ -30,6 +32,7 @@ const navigation: { key: PageKey; label: string }[] = [
   { key: "articlePackaging", label: "Conditionnement imbriqué" },
   { key: "articleConsumptions", label: "Consommations" },
   { key: "stock", label: "Stock" },
+  { key: "inventory", label: "Inventaire" },
   { key: "stockLocations", label: "Emplacements" },
 ];
 
@@ -94,6 +97,9 @@ export default function App() {
     }
     if (current === "stock") {
       return <StockPage key={current} />;
+    }
+    if (current === "inventory") {
+      return <InventoryPage key={current} />;
     }
     if (current === "stockLocations") {
       return (

@@ -121,6 +121,13 @@ const migrations: Migration[] = [
       );
     },
   },
+  {
+    version: 6,
+    name: "inventory-sessions",
+    up: (db, schema) => {
+      db.exec(schema);
+    },
+  },
 ];
 
 export function migrate(db: DatabaseSync, options: MigrateOptions): MigrateResult {

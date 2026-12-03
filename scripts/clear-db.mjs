@@ -23,10 +23,16 @@ const db = new DatabaseSync(dbPath, { timeout: 5000 });
 db.exec("PRAGMA journal_mode = WAL");
 
 const tables = [
+  "inventory_lines",
+  "inventory_sessions",
+  "stock_movement_allocations",
+  "stock_layers",
+  "stock_movements",
   "article_consumptions",
   "article_packaging",
   "articles",
   "article_categories",
+  "stock_locations",
   "packaging",
   "units",
 ];
