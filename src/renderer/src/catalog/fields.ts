@@ -4,6 +4,8 @@ import type {
   ArticlePackaging,
   Category,
   Packaging,
+  Partner,
+  PartnerKind,
   StockLocation,
   Unit,
 } from "@shared/types";
@@ -109,6 +111,21 @@ export const packagingFields: Field<Packaging>[] = [
 export const stockLocationFields: Field<StockLocation>[] = [
   { key: "name", label: "Nom", required: true },
   { key: "description", label: "Description", kind: "textarea" },
+];
+
+const partnerKindOptions = async (): Promise<Option[]> => [
+  { value: "supplier", label: "Fournisseur" },
+  { value: "customer", label: "Client" },
+  { value: "both", label: "Client & Fournisseur" },
+];
+
+export const partnerFields: Field<Partner>[] = [
+  { key: "name", label: "Nom", required: true },
+  { key: "kind", label: "Type", kind: "select", options: partnerKindOptions, required: true, default: "supplier", parse: (raw) => raw as PartnerKind },
+  { key: "phone", label: "Téléphone" },
+  { key: "email", label: "Email" },
+  { key: "address", label: "Adresse", kind: "textarea" },
+  { key: "note", label: "Note", kind: "textarea" },
 ];
 
 export const articlePackagingFields: Field<ArticlePackaging>[] = [

@@ -69,6 +69,7 @@ test("ancienne base : données conservées, kind migré vers stockable", () => {
       "stock-fifo",
       "stock-lots",
       "inventory-sessions",
+      "trade-documents",
     ]);
     assert.equal(backupLabel, "pre-migration");
 
@@ -96,7 +97,7 @@ test("base déjà migrée : aucune perte, versions enregistrées une fois", () =
     );
 
     const first = migrate(db, { schema: SCHEMA, backup: () => "backup.db" });
-    assert.equal(first.applied.length, 6);
+    assert.equal(first.applied.length, 7);
     const row = db.prepare("SELECT * FROM articles WHERE name = 'Couverture'").get();
     assert.equal(row.stockable, 1);
     assert.equal(row.unit_price, 100);
@@ -110,9 +111,9 @@ test("base déjà migrée : aucune perte, versions enregistrées une fois", () =
 test("base neuve : contraintes de consommation actives", () => {
   withDb((db) => {
     const first = migrate(db, { schema: SCHEMA });
-    assert.equal(first.applied.length, 6);
+    assert.equal(first.applied.length, 7);
     assert.equal(first.backupPath, null);
-    assert.equal(count(db, "schema_migrations"), 6);
+    assert.equal(count(db, "schema_migrations"), 7);
     assert.equal(columns(db, "articles").has("kind"), false);
     assert.equal(columns(db, "article_consumptions").has("consumed_packaging_id"), true);
     assert.equal(columns(db, "stock_movements").has("service_quantity"), true);
@@ -184,6 +185,7 @@ test("migration 3 : conditionnement ajouté sur une base existante", () => {
       "stock-fifo",
       "stock-lots",
       "inventory-sessions",
+      "trade-documents",
     ]);
     assert.equal(columns(db, "article_consumptions").has("consumed_packaging_id"), true);
     assert.equal(columns(db, "stock_layers").has("remaining_base"), true);
@@ -316,7 +318,7 @@ test("migration 5 : référence des lots ajoutée sur une base v4", () => {
 
     const result = migrate(db, { schema: SCHEMA });
 
-    assert.deepEqual(result.applied, ["stock-lots", "inventory-sessions"]);
+    assert.deepEqual(result.applied, ["stock-lots", "inventory-sessions", "trade-documents"]);
     assert.equal(columns(db, "stock_movements").has("reference_locked"), true);
     assert.equal(columns(db, "stock_layers").has("reference"), true);
     const layer = db.prepare("SELECT reference FROM stock_layers WHERE id = 1").get();

@@ -24,12 +24,22 @@ import {
   updateInventoryLines,
   validateInventorySession,
 } from "./inventory";
+import {
+  cancelTradeDocument,
+  createTradeDocument,
+  getTradeDocument,
+  listTradeDocuments,
+  removeTradeDocument,
+  updateTradeDocument,
+  validateTradeDocument,
+} from "./trade";
 import type {
   Article,
   ArticleConsumption,
   ArticlePackaging,
   Category,
   CreateInventorySessionInput,
+  CreateTradeDocumentInput,
   InventoryLineInput,
   InventoryLineView,
   InventorySession,
@@ -39,9 +49,11 @@ import type {
   NewArticlePackaging,
   NewCategory,
   NewPackaging,
+  NewPartner,
   NewStockLocation,
   NewUnit,
   Packaging,
+  Partner,
   ServiceRunInput,
   StockEntryInput,
   StockIssueInput,
@@ -53,6 +65,11 @@ import type {
   StockMovementUpdate,
   StockMovementView,
   StockTransferInput,
+  TradeDocument,
+  TradeDocumentView,
+  TradeKind,
+  TradeLineView,
+  UpdateTradeDocumentInput,
   Unit,
 } from "../shared/types";
 
@@ -92,6 +109,10 @@ const COLUMNS: Record<string, { insert: readonly string[]; update: readonly stri
   stock_locations: {
     insert: ["name", "description"],
     update: ["name", "description"],
+  },
+  partners: {
+    insert: ["kind", "name", "phone", "email", "address", "note"],
+    update: ["kind", "name", "phone", "email", "address", "note"],
   },
 };
 
@@ -472,6 +493,8 @@ export const repository = {
       }),
   },
 
+  partners: createSimpleResource<Partner, NewPartner>("partners"),
+
   stock: {
     levels: (): StockLevel[] => stockLevels(getDb()),
     movements: (limit?: number): StockMovementView[] =>
@@ -510,5 +533,21 @@ export const repository = {
       transaction(() => cancelInventorySession(getDb(), id)),
     remove: (id: number): void =>
       transaction(() => removeInventorySession(getDb(), id)),
+  },
+
+  trade: {
+    documents: (kind?: TradeKind): TradeDocumentView[] => listTradeDocuments(getDb(), kind),
+    get: (id: number): { document: TradeDocumentView; lines: TradeLineView[] } =>
+      getTradeDocument(getDb(), id),
+    create: (data: CreateTradeDocumentInput): TradeDocument =>
+      transaction(() => createTradeDocument(getDb(), data)),
+    update: (id: number, data: UpdateTradeDocumentInput): TradeDocument =>
+      transaction(() => updateTradeDocument(getDb(), id, data)),
+    validate: (id: number): TradeDocument =>
+      transaction(() => validateTradeDocument(getDb(), id)),
+    cancel: (id: number): TradeDocument =>
+      transaction(() => cancelTradeDocument(getDb(), id)),
+    remove: (id: number): void =>
+      transaction(() => removeTradeDocument(getDb(), id)),
   },
 };

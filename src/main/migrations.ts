@@ -128,6 +128,13 @@ const migrations: Migration[] = [
       db.exec(schema);
     },
   },
+  {
+    version: 7,
+    name: "trade-documents",
+    up: (db, schema) => {
+      db.exec(schema);
+    },
+  },
 ];
 
 export function migrate(db: DatabaseSync, options: MigrateOptions): MigrateResult {

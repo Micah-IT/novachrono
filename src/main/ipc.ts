@@ -16,6 +16,7 @@ const CRUD_RESOURCES: Array<[string, SyncResource<{ id: number }, unknown>]> = [
   ["articleConsumptions", repository.articleConsumptions as SyncResource<{ id: number }, unknown>],
   ["articlePackaging", repository.articlePackaging as SyncResource<{ id: number }, unknown>],
   ["stockLocations", repository.stockLocations as SyncResource<{ id: number }, unknown>],
+  ["partners", repository.partners as SyncResource<{ id: number }, unknown>],
 ];
 
 function bind<T extends { id: number }, C>(
@@ -69,4 +70,16 @@ export function registerIpc(): void {
   );
   ipcMain.handle("inventory:cancel", (_event, id: number) => repository.inventory.cancel(id));
   ipcMain.handle("inventory:remove", (_event, id: number) => repository.inventory.remove(id));
+
+  ipcMain.handle("trade:documents", (_event, kind?: "purchase" | "sale") =>
+    repository.trade.documents(kind),
+  );
+  ipcMain.handle("trade:get", (_event, id: number) => repository.trade.get(id));
+  ipcMain.handle("trade:create", (_event, data) => repository.trade.create(data));
+  ipcMain.handle("trade:update", (_event, id: number, data) =>
+    repository.trade.update(id, data),
+  );
+  ipcMain.handle("trade:validate", (_event, id: number) => repository.trade.validate(id));
+  ipcMain.handle("trade:cancel", (_event, id: number) => repository.trade.cancel(id));
+  ipcMain.handle("trade:remove", (_event, id: number) => repository.trade.remove(id));
 }

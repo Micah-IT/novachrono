@@ -6,6 +6,7 @@ import type {
   ArticlePackaging,
   Category,
   CreateInventorySessionInput,
+  CreateTradeDocumentInput,
   InventoryLineInput,
   InventoryLineView,
   InventorySession,
@@ -15,9 +16,11 @@ import type {
   NewArticlePackaging,
   NewCategory,
   NewPackaging,
+  NewPartner,
   NewStockLocation,
   NewUnit,
   Packaging,
+  Partner,
   ServiceRunInput,
   StockEntryInput,
   StockIssueInput,
@@ -29,6 +32,11 @@ import type {
   StockMovementUpdate,
   StockMovementView,
   StockTransferInput,
+  TradeApi,
+  TradeDocument,
+  TradeDocumentView,
+  TradeKind,
+  UpdateTradeDocumentInput,
   Unit,
 } from "@shared/types";
 
@@ -50,6 +58,7 @@ const api: Api = {
   articlePackaging: crud<ArticlePackaging, NewArticlePackaging>("articlePackaging"),
   articleConsumptions: crud<ArticleConsumption, NewArticleConsumption>("articleConsumptions"),
   stockLocations: crud<StockLocation, NewStockLocation>("stockLocations"),
+  partners: crud<Partner, NewPartner>("partners"),
   stock: {
     levels: () => ipcRenderer.invoke("stock:levels") as Promise<StockLevel[]>,
     movements: (limit?: number) =>
@@ -85,6 +94,19 @@ const api: Api = {
     validate: (id: number) => ipcRenderer.invoke("inventory:validate", id) as Promise<InventorySession>,
     cancel: (id: number) => ipcRenderer.invoke("inventory:cancel", id) as Promise<InventorySession>,
     remove: (id: number) => ipcRenderer.invoke("inventory:remove", id) as Promise<void>,
+  },
+  trade: {
+    documents: (kind?: TradeKind) =>
+      ipcRenderer.invoke("trade:documents", kind) as Promise<TradeDocumentView[]>,
+    get: (id: number) =>
+      ipcRenderer.invoke("trade:get", id) as Promise<{ document: TradeDocumentView; lines: import("@shared/types").TradeLineView[] }>,
+    create: (data: CreateTradeDocumentInput) =>
+      ipcRenderer.invoke("trade:create", data) as Promise<TradeDocument>,
+    update: (id: number, data: UpdateTradeDocumentInput) =>
+      ipcRenderer.invoke("trade:update", id, data) as Promise<TradeDocument>,
+    validate: (id: number) => ipcRenderer.invoke("trade:validate", id) as Promise<TradeDocument>,
+    cancel: (id: number) => ipcRenderer.invoke("trade:cancel", id) as Promise<TradeDocument>,
+    remove: (id: number) => ipcRenderer.invoke("trade:remove", id) as Promise<void>,
   },
 };
 

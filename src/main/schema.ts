@@ -147,4 +147,47 @@ CREATE INDEX IF NOT EXISTS idx_inventory_sessions_status ON inventory_sessions(s
 CREATE INDEX IF NOT EXISTS idx_inventory_lines_session ON inventory_lines(session_id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_inventory_lines_unique
   ON inventory_lines(session_id, article_id, location_id, COALESCE(lot_reference, ''));
+
+CREATE TABLE IF NOT EXISTS partners (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL CHECK (kind IN ('supplier', 'customer', 'both')),
+  name TEXT NOT NULL,
+  phone TEXT,
+  email TEXT,
+  address TEXT,
+  note TEXT
+);
+
+CREATE TABLE IF NOT EXISTS trade_documents (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  reference TEXT NOT NULL UNIQUE,
+  kind TEXT NOT NULL CHECK (kind IN ('purchase', 'sale')),
+  partner_id INTEGER NOT NULL REFERENCES partners(id) ON DELETE RESTRICT,
+  location_id INTEGER NOT NULL REFERENCES stock_locations(id) ON DELETE RESTRICT,
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'validated', 'cancelled')),
+  date TEXT NOT NULL,
+  note TEXT,
+  total_amount REAL NOT NULL DEFAULT 0 CHECK (total_amount >= 0),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  validated_at TEXT,
+  cancelled_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS trade_lines (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  document_id INTEGER NOT NULL REFERENCES trade_documents(id) ON DELETE CASCADE,
+  article_id INTEGER NOT NULL REFERENCES articles(id) ON DELETE RESTRICT,
+  packaging_id INTEGER REFERENCES article_packaging(id) ON DELETE RESTRICT,
+  quantity REAL NOT NULL CHECK (quantity > 0),
+  unit_price REAL NOT NULL DEFAULT 0 CHECK (unit_price >= 0),
+  line_total REAL NOT NULL DEFAULT 0 CHECK (line_total >= 0),
+  note TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_partners_kind ON partners(kind);
+CREATE INDEX IF NOT EXISTS idx_trade_documents_kind ON trade_documents(kind);
+CREATE INDEX IF NOT EXISTS idx_trade_documents_partner ON trade_documents(partner_id);
+CREATE INDEX IF NOT EXISTS idx_trade_documents_status ON trade_documents(status);
+CREATE INDEX IF NOT EXISTS idx_trade_lines_document ON trade_lines(document_id);
+CREATE INDEX IF NOT EXISTS idx_trade_lines_article ON trade_lines(article_id);
 `;

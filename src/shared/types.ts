@@ -268,6 +268,94 @@ export interface InventoryApi {
   remove(id: number): Promise<void>;
 }
 
+export type PartnerKind = "supplier" | "customer" | "both";
+export type TradeKind = "purchase" | "sale";
+export type TradeStatus = "draft" | "validated" | "cancelled";
+
+export interface Partner {
+  id: number;
+  kind: PartnerKind;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+  note: string | null;
+}
+
+export interface TradeDocument {
+  id: number;
+  reference: string;
+  kind: TradeKind;
+  partner_id: number;
+  location_id: number;
+  status: TradeStatus;
+  date: string;
+  note: string | null;
+  total_amount: number;
+  created_at: string;
+  validated_at: string | null;
+  cancelled_at: string | null;
+}
+
+export interface TradeLine {
+  id: number;
+  document_id: number;
+  article_id: number;
+  packaging_id: number | null;
+  quantity: number;
+  unit_price: number;
+  line_total: number;
+  note: string | null;
+}
+
+export interface TradeDocumentView extends TradeDocument {
+  partner_name: string;
+  location_name: string;
+  line_count: number;
+}
+
+export interface TradeLineView extends TradeLine {
+  article_name: string;
+  packaging_name: string | null;
+}
+
+export type NewPartner = Omit<Partner, "id">;
+
+export interface TradeLineInput {
+  article_id: number;
+  packaging_id: number | null;
+  quantity: number;
+  unit_price: number;
+  note?: string | null;
+}
+
+export interface CreateTradeDocumentInput {
+  kind: TradeKind;
+  partner_id: number;
+  location_id: number;
+  date: string;
+  note?: string | null;
+  lines: TradeLineInput[];
+}
+
+export interface UpdateTradeDocumentInput {
+  partner_id?: number;
+  location_id?: number;
+  date?: string;
+  note?: string | null;
+  lines?: TradeLineInput[];
+}
+
+export interface TradeApi {
+  documents(kind?: TradeKind): Promise<TradeDocumentView[]>;
+  get(id: number): Promise<{ document: TradeDocumentView; lines: TradeLineView[] }>;
+  create(data: CreateTradeDocumentInput): Promise<TradeDocument>;
+  update(id: number, data: UpdateTradeDocumentInput): Promise<TradeDocument>;
+  validate(id: number): Promise<TradeDocument>;
+  cancel(id: number): Promise<TradeDocument>;
+  remove(id: number): Promise<void>;
+}
+
 export type NewStockLocation = Omit<StockLocation, "id">;
 
 export type NewCategory = Omit<Category, "id">;
@@ -292,6 +380,8 @@ export interface Api {
   articlePackaging: Resource<ArticlePackaging, NewArticlePackaging>;
   articleConsumptions: Resource<ArticleConsumption, NewArticleConsumption>;
   stockLocations: Resource<StockLocation, NewStockLocation>;
+  partners: Resource<Partner, NewPartner>;
   stock: StockApi;
   inventory: InventoryApi;
+  trade: TradeApi;
 }

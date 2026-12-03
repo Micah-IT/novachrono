@@ -7,12 +7,14 @@ import {
   articlePackagingFields,
   categoryFields,
   packagingFields,
+  partnerFields,
   stockLocationFields,
   unitFields,
 } from "./catalog/fields";
 import { CrudPage } from "./components/CrudPage";
 import InventoryPage from "./components/InventoryPage";
 import StockPage from "./components/StockPage";
+import TradePage from "./components/TradePage";
 
 type PageKey =
   | "articles"
@@ -23,7 +25,10 @@ type PageKey =
   | "articleConsumptions"
   | "stock"
   | "stockLocations"
-  | "inventory";
+  | "inventory"
+  | "purchases"
+  | "sales"
+  | "partners";
 
 interface NavGroup {
   label: string;
@@ -53,6 +58,14 @@ const navGroups: NavGroup[] = [
       { key: "stock", label: "Mouvements" },
       { key: "inventory", label: "Inventaire" },
       { key: "stockLocations", label: "Emplacements" },
+    ],
+  },
+  {
+    label: "Commerce",
+    items: [
+      { key: "purchases", label: "Achats" },
+      { key: "sales", label: "Ventes" },
+      { key: "partners", label: "Tiers" },
     ],
   },
 ];
@@ -114,6 +127,15 @@ export default function App() {
     }
     if (current === "stockLocations") {
       return <CrudPage key={current} title="Emplacements" subtitle="Magasin, atelier, dépôt... un stock FIFO par emplacement" resource={api.stockLocations} fields={stockLocationFields} />;
+    }
+    if (current === "partners") {
+      return <CrudPage key={current} title="Tiers" subtitle="Fournisseurs et clients" resource={api.partners} fields={partnerFields} />;
+    }
+    if (current === "purchases") {
+      return <TradePage key={current} kind="purchase" />;
+    }
+    if (current === "sales") {
+      return <TradePage key={current} kind="sale" />;
     }
     return <CrudPage key={current} title="Catalogue" subtitle="Articles, prix unitaire, seuil de stock et catégorie" resource={api.articles} fields={articleFields} />;
   }
