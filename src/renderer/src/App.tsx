@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { api } from "./api";
 import {
   articleConsumptionFields,
@@ -24,76 +25,86 @@ type PageKey =
   | "stockLocations"
   | "inventory";
 
-const navigation: { key: PageKey; label: string }[] = [
-  { key: "articles", label: "Catalogue" },
-  { key: "categories", label: "Catégories" },
-  { key: "units", label: "Unités" },
-  { key: "packaging", label: "Conditionnement" },
-  { key: "articlePackaging", label: "Conditionnement imbriqué" },
-  { key: "articleConsumptions", label: "Consommations" },
-  { key: "stock", label: "Stock" },
-  { key: "inventory", label: "Inventaire" },
-  { key: "stockLocations", label: "Emplacements" },
+interface NavGroup {
+  label: string;
+  items: { key: PageKey; label: string }[];
+}
+
+const navGroups: NavGroup[] = [
+  {
+    label: "Catalogue",
+    items: [
+      { key: "articles", label: "Articles" },
+      { key: "categories", label: "Catégories" },
+      { key: "units", label: "Unités" },
+      { key: "articleConsumptions", label: "Consommations" },
+    ],
+  },
+  {
+    label: "Conditionnement",
+    items: [
+      { key: "packaging", label: "Types" },
+      { key: "articlePackaging", label: "Imbriqué" },
+    ],
+  },
+  {
+    label: "Stock",
+    items: [
+      { key: "stock", label: "Mouvements" },
+      { key: "inventory", label: "Inventaire" },
+      { key: "stockLocations", label: "Emplacements" },
+    ],
+  },
 ];
+
+function findGroup(key: PageKey): string {
+  return navGroups.find((group) => group.items.some((item) => item.key === key))?.label ?? navGroups[0].label;
+}
 
 export default function App() {
   const [current, setCurrent] = useState<PageKey>("articles");
+  const navRef = useRef<HTMLElement | null>(null);
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
+    const active = findGroup("articles");
+    return Object.fromEntries(navGroups.map((group) => [group.label, group.label === active]));
+  });
+
+  useEffect(() => {
+    function onPointerDown(event: PointerEvent) {
+      if (window.innerWidth > 1000) return;
+      if (!navRef.current?.contains(event.target as Node)) {
+        setOpenGroups({});
+      }
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, []);
+
+  function toggleGroup(label: string) {
+    setOpenGroups((current) => ({ ...current, [label]: !current[label] }));
+  }
+
+  function navigate(key: PageKey) {
+    const group = findGroup(key);
+    setOpenGroups(window.innerWidth <= 1000 ? {} : { [group]: true });
+    setCurrent(key);
+  }
 
   function renderPage() {
     if (current === "categories") {
-      return (
-        <CrudPage
-          key={current}
-          title="Catégories"
-          subtitle="Hiérarchie simple de catégories"
-          resource={api.categories}
-          fields={categoryFields}
-        />
-      );
+      return <CrudPage key={current} title="Catégories" subtitle="Hiérarchie simple de catégories" resource={api.categories} fields={categoryFields} />;
     }
     if (current === "units") {
-      return (
-        <CrudPage
-          key={current}
-          title="Unités"
-          subtitle="Unités de base des articles"
-          resource={api.units}
-          fields={unitFields}
-        />
-      );
+      return <CrudPage key={current} title="Unités" subtitle="Unités de base des articles" resource={api.units} fields={unitFields} />;
     }
     if (current === "packaging") {
-      return (
-        <CrudPage
-          key={current}
-          title="Conditionnement"
-          subtitle="Unité, paquet, boîte, carton..."
-          resource={api.packaging}
-          fields={packagingFields}
-        />
-      );
+      return <CrudPage key={current} title="Conditionnement" subtitle="Unité, paquet, boîte, carton..." resource={api.packaging} fields={packagingFields} />;
     }
     if (current === "articlePackaging") {
-      return (
-        <CrudPage
-          key={current}
-          title="Conditionnement imbriqué"
-          subtitle="1 boîte = 5 paquets, 1 paquet = 10 pièces..."
-          resource={api.articlePackaging}
-          fields={articlePackagingFields}
-        />
-      );
+      return <CrudPage key={current} title="Conditionnement imbriqué" subtitle="1 boîte = 5 paquets, 1 paquet = 10 pièces..." resource={api.articlePackaging} fields={articlePackagingFields} />;
     }
     if (current === "articleConsumptions") {
-      return (
-        <CrudPage
-          key={current}
-          title="Consommations"
-          subtitle="Articles consommés par un service : impression, reliure..."
-          resource={api.articleConsumptions}
-          fields={articleConsumptionFields}
-        />
-      );
+      return <CrudPage key={current} title="Consommations" subtitle="Articles consommés par un service : impression, reliure..." resource={api.articleConsumptions} fields={articleConsumptionFields} />;
     }
     if (current === "stock") {
       return <StockPage key={current} />;
@@ -102,25 +113,9 @@ export default function App() {
       return <InventoryPage key={current} />;
     }
     if (current === "stockLocations") {
-      return (
-        <CrudPage
-          key={current}
-          title="Emplacements"
-          subtitle="Magasin, atelier, dépôt... un stock FIFO par emplacement"
-          resource={api.stockLocations}
-          fields={stockLocationFields}
-        />
-      );
+      return <CrudPage key={current} title="Emplacements" subtitle="Magasin, atelier, dépôt... un stock FIFO par emplacement" resource={api.stockLocations} fields={stockLocationFields} />;
     }
-    return (
-      <CrudPage
-        key={current}
-        title="Catalogue"
-        subtitle="Articles, prix unitaire, seuil de stock et catégorie"
-        resource={api.articles}
-        fields={articleFields}
-      />
-    );
+    return <CrudPage key={current} title="Catalogue" subtitle="Articles, prix unitaire, seuil de stock et catégorie" resource={api.articles} fields={articleFields} />;
   }
 
   return (
@@ -130,18 +125,38 @@ export default function App() {
           <strong>NovaChrono</strong>
           <span>Catalogue & stock</span>
         </div>
-        <div className="nav-label">CATALOGUE</div>
-        <nav>
-          {navigation.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              className={item.key === current ? "nav-item active" : "nav-item"}
-              onClick={() => setCurrent(item.key)}
-            >
-              {item.label}
-            </button>
-          ))}
+        <nav ref={navRef}>
+          {navGroups.map((group) => {
+            const open = openGroups[group.label] ?? false;
+            const active = group.items.some((item) => item.key === current);
+            return (
+              <div key={group.label} className={active ? "nav-group active" : "nav-group"}>
+                <button
+                  type="button"
+                  className="nav-group-toggle"
+                  aria-expanded={open}
+                  onClick={() => toggleGroup(group.label)}
+                >
+                  <span>{group.label}</span>
+                  <ChevronDown size={14} className={open ? "chevron open" : "chevron"} />
+                </button>
+                {open && (
+                  <div className="nav-group-items">
+                    {group.items.map((item) => (
+                      <button
+                        key={item.key}
+                        type="button"
+                        className={item.key === current ? "nav-item active" : "nav-item"}
+                        onClick={() => navigate(item.key)}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </nav>
         <div className="sidebar-footer">Electron + SQLite</div>
       </aside>
@@ -150,7 +165,7 @@ export default function App() {
         <header className="topbar">
           <div className="topbar-title">
             <strong>NovaChrono</strong>
-            <span>Articles • Catégories • Unités • Stock</span>
+            <span>Catalogue • Conditionnement • Stock</span>
           </div>
           <div className="page-spacer" />
           <span className="badge">Base locale</span>
