@@ -11,6 +11,7 @@
     "dev": "electron-vite dev",
     "build": "tsc -b && electron-vite build",
     "preview": "electron-vite preview",
+    "typecheck": "tsc -b --pretty false",
     "db:clear": "node scripts/clear-db.mjs",
     "db:backup": "node scripts/backup-db.mjs",
     "test": "node --test tests/migrations.test.mjs tests/consumption.test.mjs tests/stock.test.mjs",

@@ -220,30 +220,23 @@ function assertValidParent(
   }
 }
 
+function createSimpleResource<T extends { id: number }, C extends Record<string, unknown>>(
+  table: string,
+  orderBy = "name",
+) {
+  return {
+    list: () => all<T>(`SELECT * FROM ${table} ORDER BY ${orderBy}`),
+    create: (data: C) => insert<T>(table, { ...data }),
+    update: (id: number, data: Partial<C>) =>
+      change(table, id, data as Record<string, unknown>),
+    remove: (id: number) => erase(table, id),
+  };
+}
+
 export const repository = {
-  categories: {
-    list: () => all<Category>("SELECT * FROM article_categories ORDER BY name"),
-    create: (data: NewCategory) => insert<Category>("article_categories", { ...data }),
-    update: (id: number, data: Partial<NewCategory>) =>
-      change("article_categories", id, data as Record<string, unknown>),
-    remove: (id: number) => erase("article_categories", id),
-  },
-
-  units: {
-    list: () => all<Unit>("SELECT * FROM units ORDER BY name"),
-    create: (data: NewUnit) => insert<Unit>("units", { ...data }),
-    update: (id: number, data: Partial<NewUnit>) =>
-      change("units", id, data as Record<string, unknown>),
-    remove: (id: number) => erase("units", id),
-  },
-
-  packaging: {
-    list: () => all<Packaging>("SELECT * FROM packaging ORDER BY name"),
-    create: (data: NewPackaging) => insert<Packaging>("packaging", { ...data }),
-    update: (id: number, data: Partial<NewPackaging>) =>
-      change("packaging", id, data as Record<string, unknown>),
-    remove: (id: number) => erase("packaging", id),
-  },
+  categories: createSimpleResource<Category, NewCategory>("article_categories"),
+  units: createSimpleResource<Unit, NewUnit>("units"),
+  packaging: createSimpleResource<Packaging, NewPackaging>("packaging"),
 
   articles: {
     list: () => all<Article>("SELECT * FROM articles ORDER BY name"),

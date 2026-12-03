@@ -308,6 +308,12 @@ td {
   max-width: 320px;
 }
 
+th.num,
+td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
 th {
   position: sticky;
   top: 0;
@@ -384,6 +390,11 @@ td {
   letter-spacing: inherit;
   text-transform: inherit;
   cursor: pointer;
+}
+
+th.num .sort-button {
+  width: 100%;
+  justify-content: flex-end;
 }
 
 .sort-button svg {
@@ -609,6 +620,11 @@ td.empty {
 
 .form textarea {
   resize: vertical;
+}
+
+.form input[type="number"] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .form input[type="checkbox"] {

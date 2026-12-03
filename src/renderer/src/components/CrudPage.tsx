@@ -100,7 +100,13 @@ export function CrudPage<T extends { id: number }, C>({
   }
 
   useEffect(() => {
-    void load().catch((reason: unknown) => setError(String(reason)));
+    let cancelled = false;
+    void load().catch((reason: unknown) => {
+      if (!cancelled) setError(String(reason));
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -292,7 +298,7 @@ export function CrudPage<T extends { id: number }, C>({
     return String(value);
   }
 
-  function renderHeader(key: string, label: string) {
+  function renderHeader(key: string, label: string, numeric = false) {
     const sortKey = key as SortKey<T>;
     const Icon = sort && sort.key === sortKey
       ? sort.direction === "asc"
@@ -303,6 +309,7 @@ export function CrudPage<T extends { id: number }, C>({
     return (
       <th
         key={key}
+        className={numeric ? "num" : undefined}
         aria-sort={
           sort && sort.key === sortKey
             ? sort.direction === "asc"
@@ -407,20 +414,30 @@ export function CrudPage<T extends { id: number }, C>({
           <table style={{ minWidth: tableMinWidth }}>
             <thead>
               <tr>
-                {renderHeader("id", "ID")}
-                {fields.map((field) => renderHeader(field.key, field.label))}
+                {renderHeader("id", "ID", true)}
+                {fields.map((field) =>
+                  renderHeader(field.key, field.label, field.kind === "number"),
+                )}
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
               {visibleRows.map((row) => (
                 <tr key={row.id}>
-                  <td>{row.id}</td>
-                  {fields.map((field) => (
-                    <td key={field.key} title={display(field, row)}>
-                      {display(field, row)}
-                    </td>
-                  ))}
+                  <td className="num">{row.id}</td>
+                  {fields.map((field) => {
+                    const numeric =
+                      field.kind === "number" || typeof row[field.key] === "number";
+                    return (
+                      <td
+                        key={field.key}
+                        className={numeric ? "num" : undefined}
+                        title={display(field, row)}
+                      >
+                        {display(field, row)}
+                      </td>
+                    );
+                  })}
                   <td className="actions">
                     <div className="row-actions">
                       <button

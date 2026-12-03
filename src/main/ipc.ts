@@ -8,6 +8,16 @@ interface SyncResource<T, C> {
   remove(id: number): void;
 }
 
+const CRUD_RESOURCES: Array<[string, SyncResource<{ id: number }, unknown>]> = [
+  ["categories", repository.categories as SyncResource<{ id: number }, unknown>],
+  ["units", repository.units as SyncResource<{ id: number }, unknown>],
+  ["packaging", repository.packaging as SyncResource<{ id: number }, unknown>],
+  ["articles", repository.articles as SyncResource<{ id: number }, unknown>],
+  ["articleConsumptions", repository.articleConsumptions as SyncResource<{ id: number }, unknown>],
+  ["articlePackaging", repository.articlePackaging as SyncResource<{ id: number }, unknown>],
+  ["stockLocations", repository.stockLocations as SyncResource<{ id: number }, unknown>],
+];
+
 function bind<T extends { id: number }, C>(
   name: string,
   resource: SyncResource<T, C>,
@@ -21,13 +31,7 @@ function bind<T extends { id: number }, C>(
 }
 
 export function registerIpc(): void {
-  bind("categories", repository.categories);
-  bind("units", repository.units);
-  bind("packaging", repository.packaging);
-  bind("articles", repository.articles);
-  bind("articleConsumptions", repository.articleConsumptions);
-  bind("articlePackaging", repository.articlePackaging);
-  bind("stockLocations", repository.stockLocations);
+  for (const [name, resource] of CRUD_RESOURCES) bind(name, resource);
 
   ipcMain.handle("stock:levels", () => repository.stock.levels());
   ipcMain.handle("stock:movements", (_event, limit?: number) =>
