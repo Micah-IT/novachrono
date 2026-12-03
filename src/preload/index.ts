@@ -22,6 +22,7 @@ import type {
   NewUnit,
   Packaging,
   Partner,
+  PdfResult,
   ServiceRunInput,
   StockEntryInput,
   StockIssueInput,
@@ -115,6 +116,10 @@ const api: Api = {
       ipcRenderer.invoke("trade:addPayment", data) as Promise<TradePayment>,
     removePayment: (documentId: number, paymentId: number) =>
       ipcRenderer.invoke("trade:removePayment", documentId, paymentId) as Promise<void>,
+  },
+  pdf: {
+    saveTrade: (reference: string) =>
+      ipcRenderer.invoke("pdf:saveTrade", reference) as Promise<PdfResult>,
   },
 };
 

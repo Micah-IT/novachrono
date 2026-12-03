@@ -388,6 +388,16 @@ export interface TradeApi {
   removePayment(documentId: number, paymentId: number): Promise<void>;
 }
 
+export interface PdfResult {
+  saved: boolean;
+  canceled?: boolean;
+  filePath?: string;
+}
+
+export interface PdfApi {
+  saveTrade(reference: string): Promise<PdfResult>;
+}
+
 export type NewStockLocation = Omit<StockLocation, "id">;
 
 export type NewCategory = Omit<Category, "id">;
@@ -416,4 +426,5 @@ export interface Api {
   stock: StockApi;
   inventory: InventoryApi;
   trade: TradeApi;
+  pdf: PdfApi;
 }

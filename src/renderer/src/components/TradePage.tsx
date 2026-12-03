@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
-import { CheckCircle2, ChevronLeft, ChevronRight, Pencil, Plus, Printer, Trash2, Wallet, XCircle } from "lucide-react";
+import { CheckCircle2, ChevronLeft, ChevronRight, FileDown, Pencil, Plus, Trash2, Wallet, XCircle } from "lucide-react";
 import type {
   Article,
   ArticlePackaging,
@@ -89,7 +89,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
   const [paymentAmount, setPaymentAmount] = useState("");
   const [paymentDate, setPaymentDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [paymentNote, setPaymentNote] = useState("");
-  const [printData, setPrintData] = useState<{ document: TradeDocumentView; lines: TradeLineView[] } | null>(null);
+  const [pdfData, setPdfData] = useState<{ document: TradeDocumentView; lines: TradeLineView[] } | null>(null);
 
   const [lots, setLots] = useState<StockLot[]>([]);
   const [refsByArticle, setRefsByArticle] = useState<Record<number, string[]>>({});
@@ -135,17 +135,6 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
 
   useEffect(() => { setDocPage(1); }, [docSearch, docPageSize, kind]);
   useEffect(() => { setLinePage(1); setLineSearch(""); setLineSort(null); }, [selectedId]);
-
-  useEffect(() => {
-    if (!printData) return;
-    const close = () => setPrintData(null);
-    window.addEventListener("afterprint", close);
-    const timer = window.setTimeout(() => window.print(), 150);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("afterprint", close);
-    };
-  }, [printData]);
 
   useEffect(() => {
     const id = Number(locationId);
@@ -305,12 +294,10 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
         lines: payloadLines,
       };
       if (editing) await api.trade.update(editing.id, payload);
-      else {
-        const created = await api.trade.create(payload);
-        setSelectedId(created.id);
-      }
+      else await api.trade.create(payload);
       setShowForm(false);
-      await refresh(editing?.id ?? selectedId);
+      await load();
+      if (selectedId !== null) await loadDetail(selectedId);
     } catch (r) { setError(r instanceof Error ? r.message : String(r)); }
     finally { setBusy(false); }
   }
@@ -393,12 +380,18 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
     finally { setBusy(false); }
   }
 
-  async function printDocument(doc: TradeDocumentView) {
+  async function saveDocumentPdf(doc: TradeDocumentView) {
     setBusy(true); setError("");
     try {
-      setPrintData(await api.trade.get(doc.id));
+      const data = await api.trade.get(doc.id);
+      setPdfData(data);
+      await new Promise((resolve) => window.setTimeout(resolve, 120));
+      const result = await api.pdf.saveTrade(data.document.reference);
+      if (!result.saved && !result.canceled) {
+        throw new Error("Impossible d'enregistrer le PDF.");
+      }
     } catch (r) { setError(r instanceof Error ? r.message : String(r)); }
-    finally { setBusy(false); }
+    finally { setPdfData(null); setBusy(false); }
   }
 
   const draftTotal = useMemo(() => lines.reduce((sum, l) => {
@@ -450,7 +443,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                   <td className="actions"><div className="row-actions">
                     {doc.status === "draft" && <button type="button" className="icon-action" title="Modifier" aria-label="Modifier" onClick={async () => { const d = await api.trade.get(doc.id); openEdit(d.document, d.lines); }}><Pencil size={16} /></button>}
                     {doc.status !== "cancelled" && <button type="button" className="icon-action" title="Paiements" aria-label="Paiements" disabled={busy} onClick={() => void openPayments(doc)}><Wallet size={16} /></button>}
-                    <button type="button" className="icon-action" title="Imprimer" aria-label="Imprimer" disabled={busy} onClick={() => void printDocument(doc)}><Printer size={16} /></button>
+                    <button type="button" className="icon-action" title="Enregistrer en PDF" aria-label="Enregistrer en PDF" disabled={busy} onClick={() => void saveDocumentPdf(doc)}><FileDown size={16} /></button>
                     {doc.status !== "validated" && <button type="button" className="icon-action danger" title="Supprimer" aria-label="Supprimer" disabled={busy} onClick={() => void removeDoc(doc.id)}><Trash2 size={16} /></button>}
                   </div></td>
                 </tr>
@@ -483,7 +476,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                 </p>
               </div>
               <div className="page-spacer" />
-              <button type="button" className="secondary with-icon" disabled={busy} onClick={() => void printDocument(selected)}><Printer size={16} /> Imprimer</button>
+              <button type="button" className="secondary with-icon" disabled={busy} onClick={() => void saveDocumentPdf(selected)}><FileDown size={16} /> PDF</button>
               {selected.status === "draft" && <>
                 <button type="button" className="primary with-icon" disabled={busy} onClick={() => void validateDoc(selected.id)}><CheckCircle2 size={16} /> Valider</button>
                 <button type="button" className="secondary with-icon" disabled={busy} onClick={() => void cancelDoc(selected.id)}><XCircle size={16} /> Annuler</button>
@@ -693,7 +686,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
         </Modal>
       )}
 
-      {printData && createPortal(
+      {pdfData && createPortal(
         <article className="print-sheet">
           <header className="print-head">
             <div>
@@ -702,23 +695,23 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
             </div>
             <div className="print-doc-title">
               <h2>{isPurchase ? "Bon d'achat" : "Bon de vente"}</h2>
-              <strong>{printData.document.reference}</strong>
+              <strong>{pdfData.document.reference}</strong>
             </div>
           </header>
           <div className="print-info">
-            <div><span>Date</span><strong>{fmtDate(printData.document.date)}</strong></div>
-            <div><span>{partnerLabel}</span><strong>{printData.document.partner_name}</strong></div>
-            <div><span>Emplacement</span><strong>{printData.document.location_name}</strong></div>
-            <div><span>Statut</span><strong>{STATUS[printData.document.status]}</strong></div>
-            {(printData.document.contact_name || printData.document.contact_phone) && (
-              <div><span>Contact</span><strong>{[printData.document.contact_name, printData.document.contact_phone].filter(Boolean).join(" / ")}</strong></div>
+            <div><span>Date</span><strong>{fmtDate(pdfData.document.date)}</strong></div>
+            <div><span>{partnerLabel}</span><strong>{pdfData.document.partner_name}</strong></div>
+            <div><span>Emplacement</span><strong>{pdfData.document.location_name}</strong></div>
+            <div><span>Statut</span><strong>{STATUS[pdfData.document.status]}</strong></div>
+            {(pdfData.document.contact_name || pdfData.document.contact_phone) && (
+              <div><span>Contact</span><strong>{[pdfData.document.contact_name, pdfData.document.contact_phone].filter(Boolean).join(" / ")}</strong></div>
             )}
-            {printData.document.note && <div className="print-note"><span>Note</span><strong>{printData.document.note}</strong></div>}
+            {pdfData.document.note && <div className="print-note"><span>Note</span><strong>{pdfData.document.note}</strong></div>}
           </div>
           <table className="print-table">
             <thead><tr><th>Article</th><th>Conditionnement</th><th>Référence lot</th><th className="num">Qté</th><th className="num">PU</th><th className="num">Total</th></tr></thead>
             <tbody>
-              {printData.lines.map((line) => (
+              {pdfData.lines.map((line) => (
                 <tr key={line.id}>
                   <td>{line.article_name}</td>
                   <td>{line.packaging_name ?? "Unité de base"}</td>
@@ -732,10 +725,10 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
           </table>
           <div className="print-bottom">
             <div className="print-payment">
-              <div><span>Payé</span><strong>{fmtMoney(printData.document.paid_amount)}</strong></div>
-              <div><span>Reste</span><strong>{fmtMoney(Math.max(0, printData.document.total_amount - printData.document.paid_amount))}</strong></div>
+              <div><span>Payé</span><strong>{fmtMoney(pdfData.document.paid_amount)}</strong></div>
+              <div><span>Reste</span><strong>{fmtMoney(Math.max(0, pdfData.document.total_amount - pdfData.document.paid_amount))}</strong></div>
             </div>
-            <div className="print-total"><span>Total</span><strong>{fmtMoney(printData.document.total_amount)}</strong></div>
+            <div className="print-total"><span>Total</span><strong>{fmtMoney(pdfData.document.total_amount)}</strong></div>
           </div>
           <footer className="print-footer">Document généré par NovaChrono</footer>
         </article>,

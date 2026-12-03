@@ -1,5 +1,13 @@
-import { ipcMain } from "electron";
+import { app, BrowserWindow, dialog, ipcMain } from "electron";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import type { PdfResult } from "../shared/types";
 import { repository } from "./repository";
+
+function pdfFileName(reference: string): string {
+  const safe = reference.replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-").trim();
+  return `${safe || "document"}.pdf`;
+}
 
 interface SyncResource<T, C> {
   list(): T[];
@@ -89,4 +97,24 @@ export function registerIpc(): void {
   ipcMain.handle("trade:removePayment", (_event, documentId: number, paymentId: number) =>
     repository.trade.removePayment(documentId, paymentId),
   );
+
+  ipcMain.handle("pdf:saveTrade", async (event, reference: string): Promise<PdfResult> => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const options = {
+      title: "Enregistrer en PDF",
+      defaultPath: join(app.getPath("documents"), pdfFileName(reference)),
+      filters: [{ name: "Document PDF", extensions: ["pdf"] }],
+    };
+    const result = win
+      ? await dialog.showSaveDialog(win, options)
+      : await dialog.showSaveDialog(options);
+    if (result.canceled || !result.filePath) return { saved: false, canceled: true };
+
+    const pdf = await event.sender.printToPDF({
+      printBackground: true,
+      preferCSSPageSize: true,
+    });
+    await writeFile(result.filePath, pdf);
+    return { saved: true, filePath: result.filePath };
+  });
 }
