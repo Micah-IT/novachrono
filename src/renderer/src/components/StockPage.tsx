@@ -967,6 +967,15 @@ function OperationModal({
     <Modal title={title} onClose={onClose}>
       <form className="form" onSubmit={(event) => void submit(event)}>
         <div className="form-fields">
+          <label>
+            <span>Date du mouvement *</span>
+            <input
+              type="datetime-local"
+              value={occurredAt}
+              onChange={(event) => setOccurredAt(event.target.value)}
+            />
+          </label>
+
           {isService ? (
             <label>
               <span>Service *</span>
@@ -1202,15 +1211,6 @@ function OperationModal({
             </div>
           )}
 
-          <label>
-            <span>Date du mouvement *</span>
-            <input
-              type="datetime-local"
-              value={occurredAt}
-              onChange={(event) => setOccurredAt(event.target.value)}
-            />
-          </label>
-
           {operation === "receive" && (
             <label>
               <span>Référence du lot</span>
@@ -1379,6 +1379,15 @@ function EditMovementModal({
     <Modal title="Modifier le mouvement" onClose={onClose}>
       <form className="form" onSubmit={(event) => void submit(event)}>
         <div className="form-fields">
+          <label>
+            <span>Date du mouvement *</span>
+            <input
+              type="datetime-local"
+              value={occurredAt}
+              onChange={(event) => setOccurredAt(event.target.value)}
+            />
+          </label>
+
           <div className="form-hint">
             {article?.name ?? `Article #${movement.article_id}`} —{" "}
             {location?.name ?? `Emplacement #${movement.location_id}`}
@@ -1449,15 +1458,6 @@ function EditMovementModal({
               )}
             </>
           )}
-
-          <label>
-            <span>Date du mouvement *</span>
-            <input
-              type="datetime-local"
-              value={occurredAt}
-              onChange={(event) => setOccurredAt(event.target.value)}
-            />
-          </label>
 
           {!isService && (
             <label>
