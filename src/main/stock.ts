@@ -945,7 +945,8 @@ export function stockLots(db: DatabaseSync, locationId: number): StockLot[] {
 
 /**
  * Détail de tous les lots encore en stock, tous emplacements confondus.
- * Le prix unitaire est la moyenne pondérée des couches restantes du lot.
+ * Un lot reçu à plusieurs prix distincts apparaît sur une ligne par prix :
+ * seules les couches de même coût unitaire sont regroupées.
  */
 export function stockLotDetails(db: DatabaseSync): StockLotDetail[] {
   return db
@@ -954,11 +955,8 @@ export function stockLotDetails(db: DatabaseSync): StockLotDetail[] {
          sl.article_id,
          sl.location_id,
          sl.reference,
+         sl.unit_cost_base,
          ROUND(SUM(sl.remaining_base), 6) AS quantity_base,
-         ROUND(
-           SUM(sl.remaining_base * sl.unit_cost_base) / SUM(sl.remaining_base),
-           6
-         ) AS unit_cost_base,
          ROUND(SUM(sl.remaining_base * sl.unit_cost_base), 2) AS value,
          (
            SELECT MIN(all_layers.created_at)
@@ -975,9 +973,9 @@ export function stockLotDetails(db: DatabaseSync): StockLotDetail[] {
        JOIN stock_locations l ON l.id = sl.location_id
        LEFT JOIN units u ON u.id = a.unit_id
        WHERE sl.remaining_base > 0 AND a.stockable = 1
-       GROUP BY sl.article_id, sl.location_id, sl.reference
+       GROUP BY sl.article_id, sl.location_id, sl.reference, sl.unit_cost_base
        ORDER BY a.name COLLATE NOCASE, l.name COLLATE NOCASE,
-         opened_at, sl.reference COLLATE NOCASE`,
+         opened_at, sl.reference COLLATE NOCASE, sl.unit_cost_base`,
     )
     .all() as unknown as StockLotDetail[];
 }

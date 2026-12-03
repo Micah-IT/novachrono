@@ -866,7 +866,7 @@ test("modifier un service conserve le lot de chaque composant", () => {
   db.close();
 });
 
-test("détail des lots : quantité, prix unitaire moyen et valeur", () => {
+test("détail des lots : un prix distinct par ligne", () => {
   const db = createDb();
   receiveStock(db, {
     article_id: PAPER,
@@ -900,14 +900,26 @@ test("détail des lots : quantité, prix unitaire moyen et valeur", () => {
     .filter((row) => row.article_id === PAPER)
     .map(({ opened_at: _openedAt, ...row }) => row);
 
+  // Le lot A a deux prix : il forme deux lignes au lieu d'une moyenne.
   assert.deepEqual(rows, [
     {
       article_id: PAPER,
       location_id: STORE,
       reference: "Lot A",
-      quantity_base: 150,
-      unit_cost_base: 13.333333,
-      value: 2000,
+      unit_cost_base: 10,
+      quantity_base: 100,
+      value: 1000,
+      article_name: "Papier",
+      unit_name: "unité",
+      location_name: "Magasin",
+    },
+    {
+      article_id: PAPER,
+      location_id: STORE,
+      reference: "Lot A",
+      unit_cost_base: 20,
+      quantity_base: 50,
+      value: 1000,
       article_name: "Papier",
       unit_name: "unité",
       location_name: "Magasin",
@@ -916,8 +928,8 @@ test("détail des lots : quantité, prix unitaire moyen et valeur", () => {
       article_id: PAPER,
       location_id: STORE,
       reference: "Lot B",
-      quantity_base: 40,
       unit_cost_base: 3,
+      quantity_base: 40,
       value: 120,
       article_name: "Papier",
       unit_name: "unité",

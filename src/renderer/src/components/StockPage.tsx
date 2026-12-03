@@ -492,7 +492,7 @@ function LotsTable({
           <tbody>
             {filtered.map((row) => (
               <tr
-                key={`${row.article_id}-${row.location_id}-${row.reference ?? ""}`}
+                key={`${row.article_id}-${row.location_id}-${row.reference ?? ""}-${row.unit_cost_base}`}
               >
                 <td title={row.article_name}>{row.article_name}</td>
                 <td title={row.reference ?? ""}>
@@ -525,8 +525,8 @@ function LotsTable({
           {filtered.length} lot{filtered.length > 1 ? "s" : ""}
         </span>
         <span>
-          Valeur totale : <strong>{formatMoney(totalValue)}</strong> · prix
-          unitaire moyen des couches restantes.
+          Valeur totale : <strong>{formatMoney(totalValue)}</strong> · chaque
+          prix distinct d'un lot forme une ligne.
         </span>
       </div>
     </div>

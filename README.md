@@ -88,8 +88,9 @@ service avec tous ses composants ; la quantité d'un service reste celle de sa
 recette.
 
 L'onglet **Lots** détaille chaque lot encore en stock par article, référence et
-emplacement : quantité disponible, prix unitaire moyen des couches restantes et
-valeur du lot, avec la valeur totale affichée en pied de tableau.
+emplacement : quantité disponible, prix unitaire et valeur, avec la valeur totale
+affichée en pied de tableau. Si un même lot a été reçu à plusieurs prix, il
+apparaît sur une ligne par prix au lieu d'être moyenné.
 
 Le stock ne peut jamais devenir négatif : une sortie, un service ou une
 modification/suppression qui rendrait le disponible négatif est refusé et rien
