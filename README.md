@@ -87,6 +87,10 @@ recalculées. Un transfert est modifié ou supprimé avec ses deux lignes, un
 service avec tous ses composants ; la quantité d'un service reste celle de sa
 recette.
 
+L'onglet **Lots** détaille chaque lot encore en stock par article, référence et
+emplacement : quantité disponible, prix unitaire moyen des couches restantes et
+valeur du lot, avec la valeur totale affichée en pied de tableau.
+
 Le stock ne peut jamais devenir négatif : une sortie, un service ou une
 modification/suppression qui rendrait le disponible négatif est refusé et rien
 n'est changé. Les niveaux affichent la quantité en unité de base, la valeur FIFO

@@ -7,6 +7,7 @@ import {
   removeStockMovement,
   runService,
   stockLevels,
+  stockLotDetails,
   stockLots,
   stockMovements,
   stockReferences,
@@ -33,6 +34,7 @@ import type {
   StockMovement,
   StockLevel,
   StockLot,
+  StockLotDetail,
   StockMovementUpdate,
   StockMovementView,
   StockTransferInput,
@@ -467,6 +469,7 @@ export const repository = {
     movements: (limit?: number): StockMovementView[] =>
       stockMovements(getDb(), limit ?? 200),
     lots: (locationId: number): StockLot[] => stockLots(getDb(), locationId),
+    lotDetails: (): StockLotDetail[] => stockLotDetails(getDb()),
     references: (articleId: number): string[] =>
       stockReferences(getDb(), articleId),
     receive: (data: StockEntryInput): StockMovement =>

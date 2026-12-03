@@ -7,6 +7,7 @@ import type {
   StockIssueInput,
   StockLevel,
   StockLot,
+  StockLotDetail,
   StockMovement,
   StockMovementKind,
   StockMovementUpdate,
@@ -940,6 +941,45 @@ export function stockLots(db: DatabaseSync, locationId: number): StockLot[] {
        ), sl.reference COLLATE NOCASE`,
     )
     .all(locationId) as unknown as StockLot[];
+}
+
+/**
+ * Détail de tous les lots encore en stock, tous emplacements confondus.
+ * Le prix unitaire est la moyenne pondérée des couches restantes du lot.
+ */
+export function stockLotDetails(db: DatabaseSync): StockLotDetail[] {
+  return db
+    .prepare(
+      `SELECT
+         sl.article_id,
+         sl.location_id,
+         sl.reference,
+         ROUND(SUM(sl.remaining_base), 6) AS quantity_base,
+         ROUND(
+           SUM(sl.remaining_base * sl.unit_cost_base) / SUM(sl.remaining_base),
+           6
+         ) AS unit_cost_base,
+         ROUND(SUM(sl.remaining_base * sl.unit_cost_base), 2) AS value,
+         (
+           SELECT MIN(all_layers.created_at)
+           FROM stock_layers all_layers
+           WHERE all_layers.article_id = sl.article_id
+             AND all_layers.location_id = sl.location_id
+             AND all_layers.reference IS sl.reference
+         ) AS opened_at,
+         a.name AS article_name,
+         u.name AS unit_name,
+         l.name AS location_name
+       FROM stock_layers sl
+       JOIN articles a ON a.id = sl.article_id
+       JOIN stock_locations l ON l.id = sl.location_id
+       LEFT JOIN units u ON u.id = a.unit_id
+       WHERE sl.remaining_base > 0 AND a.stockable = 1
+       GROUP BY sl.article_id, sl.location_id, sl.reference
+       ORDER BY a.name COLLATE NOCASE, l.name COLLATE NOCASE,
+         opened_at, sl.reference COLLATE NOCASE`,
+    )
+    .all() as unknown as StockLotDetail[];
 }
 
 /** Références déjà utilisées pour un article (suggestions à l'entrée). */

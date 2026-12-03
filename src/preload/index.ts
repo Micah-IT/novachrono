@@ -19,6 +19,7 @@ import type {
   StockLevel,
   StockLocation,
   StockLot,
+  StockLotDetail,
   StockMovement,
   StockMovementUpdate,
   StockMovementView,
@@ -84,6 +85,8 @@ const api: Api = {
       ipcRenderer.invoke("stock:movements", limit) as Promise<StockMovementView[]>,
     lots: (locationId: number) =>
       ipcRenderer.invoke("stock:lots", locationId) as Promise<StockLot[]>,
+    lotDetails: () =>
+      ipcRenderer.invoke("stock:lotDetails") as Promise<StockLotDetail[]>,
     references: (articleId: number) =>
       ipcRenderer.invoke("stock:references", articleId) as Promise<string[]>,
     receive: (data: StockEntryInput) =>

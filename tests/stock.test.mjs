@@ -8,6 +8,7 @@ import {
   removeStockMovement,
   runService,
   stockLevels,
+  stockLotDetails,
   stockLots,
   stockMovements,
   stockReferences,
@@ -862,5 +863,66 @@ test("modifier un service conserve le lot de chaque composant", () => {
   assert.equal(remaining(db, PAPER), 8);
   assert.equal(remaining(db, COVER), 4);
   assert.equal(remaining(db, SPIRAL), 4);
+  db.close();
+});
+
+test("détail des lots : quantité, prix unitaire moyen et valeur", () => {
+  const db = createDb();
+  receiveStock(db, {
+    article_id: PAPER,
+    location_id: STORE,
+    packaging_id: null,
+    quantity: 100,
+    total_cost: 1000,
+    reference: "Lot A",
+    occurred_at: "2026-01-01T10:00",
+  });
+  receiveStock(db, {
+    article_id: PAPER,
+    location_id: STORE,
+    packaging_id: null,
+    quantity: 50,
+    total_cost: 1000,
+    reference: "Lot A",
+    occurred_at: "2026-02-01T10:00",
+  });
+  receiveStock(db, {
+    article_id: PAPER,
+    location_id: STORE,
+    packaging_id: null,
+    quantity: 40,
+    total_cost: 120,
+    reference: "Lot B",
+    occurred_at: "2026-03-01T10:00",
+  });
+
+  const rows = stockLotDetails(db)
+    .filter((row) => row.article_id === PAPER)
+    .map(({ opened_at: _openedAt, ...row }) => row);
+
+  assert.deepEqual(rows, [
+    {
+      article_id: PAPER,
+      location_id: STORE,
+      reference: "Lot A",
+      quantity_base: 150,
+      unit_cost_base: 13.333333,
+      value: 2000,
+      article_name: "Papier",
+      unit_name: "unité",
+      location_name: "Magasin",
+    },
+    {
+      article_id: PAPER,
+      location_id: STORE,
+      reference: "Lot B",
+      quantity_base: 40,
+      unit_cost_base: 3,
+      value: 120,
+      article_name: "Papier",
+      unit_name: "unité",
+      location_name: "Magasin",
+    },
+  ]);
   db.close();
 });

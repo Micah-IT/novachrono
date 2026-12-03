@@ -109,6 +109,16 @@ export interface StockLot {
   quantity_base: number;
 }
 
+/** Détail d'un lot pour l'affichage : article, prix unitaire moyen et valeur. */
+export interface StockLotDetail extends StockLot {
+  article_name: string;
+  unit_name: string | null;
+  location_name: string;
+  unit_cost_base: number;
+  value: number;
+  opened_at: string;
+}
+
 /** Ligne de transfert : quantité en unité de base d'un lot donné. */
 export interface StockLotLine {
   reference: string | null;
@@ -182,6 +192,7 @@ export interface StockApi {
   levels(): Promise<StockLevel[]>;
   movements(limit?: number): Promise<StockMovementView[]>;
   lots(locationId: number): Promise<StockLot[]>;
+  lotDetails(): Promise<StockLotDetail[]>;
   references(articleId: number): Promise<string[]>;
   receive(data: StockEntryInput): Promise<StockMovement>;
   issue(data: StockIssueInput): Promise<StockMovement>;

@@ -36,6 +36,7 @@ export function registerIpc(): void {
   ipcMain.handle("stock:lots", (_event, locationId: number) =>
     repository.stock.lots(locationId),
   );
+  ipcMain.handle("stock:lotDetails", () => repository.stock.lotDetails());
   ipcMain.handle("stock:references", (_event, articleId: number) =>
     repository.stock.references(articleId),
   );

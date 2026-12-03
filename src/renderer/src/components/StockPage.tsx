@@ -14,13 +14,14 @@ import type {
   StockLevel,
   StockLocation,
   StockLot,
+  StockLotDetail,
   StockMovementUpdate,
   StockMovementView,
 } from "@shared/types";
 import { api } from "../api";
 import { Modal } from "./Modal";
 
-type StockTab = "levels" | "movements";
+type StockTab = "levels" | "lots" | "movements";
 type StockOperation = "receive" | "issue" | "transfer" | "service";
 
 const quantityFormatter = new Intl.NumberFormat("fr-FR", {
@@ -115,6 +116,7 @@ function statusOf(level: StockLevel): { label: string; className: string } {
 
 export default function StockPage() {
   const [levels, setLevels] = useState<StockLevel[]>([]);
+  const [lotDetails, setLotDetails] = useState<StockLotDetail[]>([]);
   const [movements, setMovements] = useState<StockMovementView[]>([]);
   const [locations, setLocations] = useState<StockLocation[]>([]);
   const [articles, setArticles] = useState<Article[]>([]);
@@ -131,16 +133,25 @@ export default function StockPage() {
   const [busy, setBusy] = useState(false);
 
   async function load(): Promise<void> {
-    const [levelRows, movementRows, locationRows, articleRows, packagingRows, consumptionRows] =
-      await Promise.all([
-        api.stock.levels(),
-        api.stock.movements(),
-        api.stockLocations.list(),
-        api.articles.list(),
-        api.articlePackaging.list(),
-        api.articleConsumptions.list(),
-      ]);
+    const [
+      levelRows,
+      lotRows,
+      movementRows,
+      locationRows,
+      articleRows,
+      packagingRows,
+      consumptionRows,
+    ] = await Promise.all([
+      api.stock.levels(),
+      api.stock.lotDetails(),
+      api.stock.movements(),
+      api.stockLocations.list(),
+      api.articles.list(),
+      api.articlePackaging.list(),
+      api.articleConsumptions.list(),
+    ]);
     setLevels(levelRows);
+    setLotDetails(lotRows);
     setMovements(movementRows);
     setLocations(locationRows);
     setArticles(articleRows);
@@ -209,7 +220,9 @@ export default function StockPage() {
           placeholder={
             tab === "levels"
               ? "Rechercher un article, un emplacement..."
-              : "Rechercher un mouvement..."
+              : tab === "lots"
+                ? "Rechercher un article, un lot, un emplacement..."
+                : "Rechercher un mouvement..."
           }
           onChange={(event) => setSearch(event.target.value)}
         />
@@ -225,6 +238,15 @@ export default function StockPage() {
             onClick={() => setTab("levels")}
           >
             Niveaux
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "lots"}
+            className={tab === "lots" ? "tab active" : "tab"}
+            onClick={() => setTab("lots")}
+          >
+            Lots
           </button>
           <button
             type="button"
@@ -303,6 +325,8 @@ export default function StockPage() {
 
       {tab === "levels" ? (
         <LevelsTable rows={levels} search={search} loading={loading} />
+      ) : tab === "lots" ? (
+        <LotsTable rows={lotDetails} search={search} loading={loading} />
       ) : (
         <MovementsTable
           rows={movements}
@@ -416,6 +440,94 @@ function LevelsTable({
           {filtered.length} ligne{filtered.length > 1 ? "s" : ""}
         </span>
         <span>Les quantités sont exprimées en unité de base.</span>
+      </div>
+    </div>
+  );
+}
+
+function LotsTable({
+  rows,
+  search,
+  loading,
+}: {
+  rows: StockLotDetail[];
+  search: string;
+  loading: boolean;
+}) {
+  const filtered = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    if (!query) return rows;
+    return rows.filter((row) => {
+      return [
+        row.article_name,
+        row.reference ?? "",
+        row.location_name,
+        row.unit_name ?? "",
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(query);
+    });
+  }, [rows, search]);
+
+  const totalValue = useMemo(
+    () => filtered.reduce((sum, row) => sum + row.value, 0),
+    [filtered],
+  );
+
+  return (
+    <div className="card">
+      <div className="table-scroll">
+        <table className="stock-table">
+          <thead>
+            <tr>
+              <th>Article</th>
+              <th>Lot / Référence</th>
+              <th>Emplacement</th>
+              <th>Quantité dispo</th>
+              <th>Prix unitaire</th>
+              <th>Valeur</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.map((row) => (
+              <tr
+                key={`${row.article_id}-${row.location_id}-${row.reference ?? ""}`}
+              >
+                <td title={row.article_name}>{row.article_name}</td>
+                <td title={row.reference ?? ""}>
+                  {row.reference ?? "Sans référence"}
+                </td>
+                <td title={row.location_name}>{row.location_name}</td>
+                <td>
+                  {formatQuantity(row.quantity_base)}
+                  {row.unit_name ? ` ${row.unit_name}` : ""}
+                </td>
+                <td>
+                  {formatMoney(row.unit_cost_base)}
+                  {row.unit_name ? ` / ${row.unit_name}` : ""}
+                </td>
+                <td>{formatMoney(row.value)}</td>
+              </tr>
+            ))}
+            {filtered.length === 0 && (
+              <tr>
+                <td className="empty" colSpan={6}>
+                  {loading ? "Chargement..." : "Aucun lot en stock"}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      <div className="table-footer">
+        <span className="pagination-info">
+          {filtered.length} lot{filtered.length > 1 ? "s" : ""}
+        </span>
+        <span>
+          Valeur totale : <strong>{formatMoney(totalValue)}</strong> · prix
+          unitaire moyen des couches restantes.
+        </span>
       </div>
     </div>
   );
