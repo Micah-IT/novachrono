@@ -67,6 +67,7 @@ test("ancienne base : données conservées, kind migré vers stockable", () => {
       "articles-stock-fields",
       "consumption-packaging-level",
       "stock-fifo",
+      "stock-lots",
     ]);
     assert.equal(backupLabel, "pre-migration");
 
@@ -94,7 +95,7 @@ test("base déjà migrée : aucune perte, versions enregistrées une fois", () =
     );
 
     const first = migrate(db, { schema: SCHEMA, backup: () => "backup.db" });
-    assert.equal(first.applied.length, 4);
+    assert.equal(first.applied.length, 5);
     const row = db.prepare("SELECT * FROM articles WHERE name = 'Couverture'").get();
     assert.equal(row.stockable, 1);
     assert.equal(row.unit_price, 100);
@@ -108,12 +109,14 @@ test("base déjà migrée : aucune perte, versions enregistrées une fois", () =
 test("base neuve : contraintes de consommation actives", () => {
   withDb((db) => {
     const first = migrate(db, { schema: SCHEMA });
-    assert.equal(first.applied.length, 4);
+    assert.equal(first.applied.length, 5);
     assert.equal(first.backupPath, null);
-    assert.equal(count(db, "schema_migrations"), 4);
+    assert.equal(count(db, "schema_migrations"), 5);
     assert.equal(columns(db, "articles").has("kind"), false);
     assert.equal(columns(db, "article_consumptions").has("consumed_packaging_id"), true);
     assert.equal(columns(db, "stock_movements").has("service_quantity"), true);
+    assert.equal(columns(db, "stock_movements").has("reference_locked"), true);
+    assert.equal(columns(db, "stock_layers").has("reference"), true);
 
     db.prepare("INSERT INTO articles (name) VALUES ('A')").run();
     db.prepare("INSERT INTO articles (name) VALUES ('B')").run();
@@ -178,6 +181,7 @@ test("migration 3 : conditionnement ajouté sur une base existante", () => {
       "articles-stock-fields",
       "consumption-packaging-level",
       "stock-fifo",
+      "stock-lots",
     ]);
     assert.equal(columns(db, "article_consumptions").has("consumed_packaging_id"), true);
     assert.equal(columns(db, "stock_layers").has("remaining_base"), true);
@@ -253,5 +257,67 @@ test("échec en cours de migration : rollback de la migration fautive", () => {
     assert.equal(cols.has("stockable"), false);
     assert.equal(cols.has("unit_price"), false);
     assert.equal(cols.has("min_stock"), false);
+  });
+});
+
+test("migration 5 : référence des lots ajoutée sur une base v4", () => {
+  withDb((db) => {
+    db.exec(`
+      CREATE TABLE stock_movements (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        occurred_at TEXT NOT NULL DEFAULT (datetime('now')),
+        kind TEXT NOT NULL,
+        article_id INTEGER NOT NULL,
+        location_id INTEGER NOT NULL,
+        related_location_id INTEGER,
+        quantity_base REAL NOT NULL,
+        unit_cost_base REAL NOT NULL DEFAULT 0,
+        total_cost REAL NOT NULL DEFAULT 0,
+        packaging_id INTEGER,
+        input_quantity REAL,
+        reference TEXT,
+        note TEXT,
+        group_id TEXT,
+        service_article_id INTEGER,
+        service_quantity REAL
+      );
+      CREATE TABLE stock_layers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        movement_id INTEGER NOT NULL,
+        article_id INTEGER NOT NULL,
+        location_id INTEGER NOT NULL,
+        quantity_base_initial REAL NOT NULL,
+        remaining_base REAL NOT NULL,
+        unit_cost_base REAL NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE TABLE schema_migrations (
+        version INTEGER PRIMARY KEY,
+        name TEXT NOT NULL,
+        applied_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      INSERT INTO schema_migrations (version, name) VALUES
+        (1, 'schema-initial'),
+        (2, 'articles-stock-fields'),
+        (3, 'consumption-packaging-level'),
+        (4, 'stock-fifo');
+    `);
+    db.prepare(
+      `INSERT INTO stock_movements (kind, article_id, location_id, quantity_base, reference)
+       VALUES ('in', 1, 1, 10, 'F-001')`,
+    ).run();
+    db.prepare(
+      `INSERT INTO stock_layers
+         (movement_id, article_id, location_id, quantity_base_initial, remaining_base, unit_cost_base)
+       VALUES (1, 1, 1, 10, 10, 2)`,
+    ).run();
+
+    const result = migrate(db, { schema: SCHEMA });
+
+    assert.deepEqual(result.applied, ["stock-lots"]);
+    assert.equal(columns(db, "stock_movements").has("reference_locked"), true);
+    assert.equal(columns(db, "stock_layers").has("reference"), true);
+    const layer = db.prepare("SELECT reference FROM stock_layers WHERE id = 1").get();
+    assert.equal(layer.reference, "F-001");
   });
 });

@@ -3,7 +3,9 @@ import {
   ArrowDownToLine,
   ArrowLeftRight,
   ArrowUpFromLine,
+  Pencil,
   Play,
+  Trash2,
 } from "lucide-react";
 import type {
   Article,
@@ -11,6 +13,8 @@ import type {
   ArticlePackaging,
   StockLevel,
   StockLocation,
+  StockLot,
+  StockMovementUpdate,
   StockMovementView,
 } from "@shared/types";
 import { api } from "../api";
@@ -43,6 +47,23 @@ function formatDate(value: string): string {
   const normalized = value.includes("T") ? value : `${value.replace(" ", "T")}Z`;
   const date = new Date(normalized);
   return Number.isNaN(date.getTime()) ? value : dateFormatter.format(date);
+}
+
+/** Valeur locale « YYYY-MM-DDTHH:MM » pour un input datetime-local. */
+function toDateInputValue(value: string | Date): string {
+  const date =
+    value instanceof Date
+      ? value
+      : new Date(value.includes("T") ? value : `${value.replace(" ", "T")}Z`);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (part: number) => String(part).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
+    date.getHours(),
+  )}:${pad(date.getMinutes())}`;
+}
+
+function nowDateInputValue(): string {
+  return toDateInputValue(new Date());
 }
 
 function parseNumber(raw: string, label: string): number {
@@ -102,8 +123,12 @@ export default function StockPage() {
   const [tab, setTab] = useState<StockTab>("levels");
   const [search, setSearch] = useState("");
   const [operation, setOperation] = useState<StockOperation | null>(null);
+  const [editingMovement, setEditingMovement] = useState<StockMovementView | null>(
+    null,
+  );
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
 
   async function load(): Promise<void> {
     const [levelRows, movementRows, locationRows, articleRows, packagingRows, consumptionRows] =
@@ -147,6 +172,27 @@ export default function StockPage() {
   const noLocation = locations.length === 0;
   const noStockable = stockableArticles.length === 0;
   const noService = services.length === 0;
+
+  async function removeMovement(movement: StockMovementView): Promise<void> {
+    const message =
+      movement.kind === "transfer_in" || movement.kind === "transfer_out"
+        ? "Supprimer ce transfert (les deux mouvements) ?"
+        : movement.kind === "service"
+          ? "Supprimer toute l'exécution de ce service ?"
+          : "Supprimer ce mouvement de stock ?";
+    if (!window.confirm(message)) return;
+
+    setBusy(true);
+    setError("");
+    try {
+      await api.stock.removeMovement(movement.id);
+      await load();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <div className="stock-page">
@@ -258,7 +304,14 @@ export default function StockPage() {
       {tab === "levels" ? (
         <LevelsTable rows={levels} search={search} loading={loading} />
       ) : (
-        <MovementsTable rows={movements} search={search} loading={loading} />
+        <MovementsTable
+          rows={movements}
+          search={search}
+          loading={loading}
+          busy={busy}
+          onEdit={setEditingMovement}
+          onRemove={(movement) => void removeMovement(movement)}
+        />
       )}
 
       {operation && (
@@ -270,6 +323,19 @@ export default function StockPage() {
           consumptions={consumptions}
           levels={levels}
           onClose={() => setOperation(null)}
+          onSaved={async () => {
+            await load();
+          }}
+        />
+      )}
+
+      {editingMovement && (
+        <EditMovementModal
+          movement={editingMovement}
+          articles={articles}
+          locations={locations}
+          packagings={packagings}
+          onClose={() => setEditingMovement(null)}
           onSaved={async () => {
             await load();
           }}
@@ -359,10 +425,16 @@ function MovementsTable({
   rows,
   search,
   loading,
+  busy,
+  onEdit,
+  onRemove,
 }: {
   rows: StockMovementView[];
   search: string;
   loading: boolean;
+  busy: boolean;
+  onEdit: (movement: StockMovementView) => void;
+  onRemove: (movement: StockMovementView) => void;
 }) {
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -396,6 +468,7 @@ function MovementsTable({
               <th>Quantité</th>
               <th>Coût</th>
               <th>Référence</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -408,11 +481,40 @@ function MovementsTable({
                 <td>{formatQuantity(row.quantity_base)}</td>
                 <td>{formatMoney(row.total_cost)}</td>
                 <td title={row.reference ?? ""}>{row.reference ?? "—"}</td>
+                <td className="actions">
+                  <div className="row-actions">
+                    <button
+                      type="button"
+                      className="icon-action"
+                      title="Modifier"
+                      aria-label="Modifier"
+                      onClick={() => onEdit(row)}
+                    >
+                      <Pencil size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-action danger"
+                      title={
+                        row.kind === "transfer_in" || row.kind === "transfer_out"
+                          ? "Supprimer tout le transfert"
+                          : row.kind === "service"
+                            ? "Supprimer toute l'exécution du service"
+                            : "Supprimer"
+                      }
+                      aria-label="Supprimer"
+                      disabled={busy}
+                      onClick={() => onRemove(row)}
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                </td>
               </tr>
             ))}
             {filtered.length === 0 && (
               <tr>
-                <td className="empty" colSpan={7}>
+                <td className="empty" colSpan={8}>
                   {loading ? "Chargement..." : "Aucun mouvement de stock"}
                 </td>
               </tr>
@@ -424,7 +526,7 @@ function MovementsTable({
         <span className="pagination-info">
           {filtered.length} mouvement{filtered.length > 1 ? "s" : ""}
         </span>
-        <span>Journal immuable, ordre FIFO.</span>
+        <span>Modifier ou supprimer un mouvement recalcule le FIFO.</span>
       </div>
     </div>
   );
@@ -478,8 +580,14 @@ function OperationModal({
   const [packagingId, setPackagingId] = useState("");
   const [quantity, setQuantity] = useState("1");
   const [totalCost, setTotalCost] = useState("0");
+  const [occurredAt, setOccurredAt] = useState(nowDateInputValue());
   const [reference, setReference] = useState("");
   const [note, setNote] = useState("");
+  const [lots, setLots] = useState<StockLot[]>([]);
+  const [existingReferences, setExistingReferences] = useState<string[]>([]);
+  const [lotQuantities, setLotQuantities] = useState<Record<number, string>>({});
+  const [issueLot, setIssueLot] = useState("");
+  const [serviceLots, setServiceLots] = useState<Record<number, string>>({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -492,6 +600,60 @@ function OperationModal({
         : operation === "transfer"
           ? "Transfert de stock"
           : "Exécuter un service";
+
+  useEffect(() => {
+    const id = Number(locationId);
+    if (!id) {
+      setLots([]);
+      return;
+    }
+    let cancelled = false;
+    void api.stock
+      .lots(id)
+      .then((rows) => {
+        if (!cancelled) setLots(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setLots([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [locationId]);
+
+  useEffect(() => {
+    const id = Number(articleId);
+    if (!id) {
+      setExistingReferences([]);
+      return;
+    }
+    let cancelled = false;
+    void api.stock
+      .references(id)
+      .then((rows) => {
+        if (!cancelled) setExistingReferences(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setExistingReferences([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [articleId]);
+
+  useEffect(() => {
+    setLotQuantities({});
+    setIssueLot("");
+  }, [articleId, locationId]);
+
+  useEffect(() => {
+    setServiceLots({});
+  }, [serviceId, locationId]);
+
+  const articleLots = useMemo(
+    () => lots.filter((lot) => lot.article_id === Number(articleId)),
+    [lots, articleId],
+  );
 
   const articlePackagings = useMemo(
     () =>
@@ -510,7 +672,11 @@ function OperationModal({
   const unitCost =
     baseQuantity > 0 && costNumber !== null ? costNumber / baseQuantity : 0;
 
+  const selectedIssueLot =
+    issueLot === "" ? null : lots[Number(issueLot)] ?? null;
+
   const available = useMemo(() => {
+    if (selectedIssueLot) return selectedIssueLot.quantity_base;
     const id = Number(articleId);
     const location = Number(locationId);
     return (
@@ -518,7 +684,7 @@ function OperationModal({
         (level) => level.article_id === id && level.location_id === location,
       )?.quantity_base ?? 0
     );
-  }, [levels, articleId, locationId]);
+  }, [levels, articleId, locationId, selectedIssueLot]);
 
   const serviceLines = useMemo(() => {
     const id = Number(serviceId);
@@ -534,24 +700,39 @@ function OperationModal({
         );
         const lineFactor = packaging?.base_unit_factor ?? 1;
         const required = line.quantity * lineFactor * count;
-        const stock =
-          levels.find(
-            (level) =>
-              level.article_id === line.consumed_article_id &&
-              level.location_id === location,
-          )?.quantity_base ?? 0;
+        const chosen = serviceLots[line.consumed_article_id];
+        const chosenLot =
+          chosen !== undefined && chosen !== "" ? lots[Number(chosen)] : null;
+        const stock = chosenLot
+          ? chosenLot.quantity_base
+          : levels.find(
+              (level) =>
+                level.article_id === line.consumed_article_id &&
+                level.location_id === location,
+            )?.quantity_base ?? 0;
         const article = articles.find(
           (item) => item.id === line.consumed_article_id,
         );
         return {
           id: line.id,
+          consumed_article_id: line.consumed_article_id,
           name: article?.name ?? `Article #${line.consumed_article_id}`,
           required,
           available: stock,
           ok: stock + 1e-9 >= required,
         };
       });
-  }, [serviceId, locationId, quantity, consumptions, packagings, levels, articles]);
+  }, [
+    serviceId,
+    locationId,
+    quantity,
+    consumptions,
+    packagings,
+    levels,
+    articles,
+    lots,
+    serviceLots,
+  ]);
 
   const quantityLabel = isService
     ? "Nombre de services *"
@@ -565,10 +746,13 @@ function OperationModal({
     setError("");
     try {
       const parsedQuantity = parseNumber(quantity, "Quantité");
-      if (parsedQuantity <= 0) throw new Error("La quantité doit être supérieure à 0.");
+      if (operation !== "transfer" && parsedQuantity <= 0) {
+        throw new Error("La quantité doit être supérieure à 0.");
+      }
       const parsedCost = parseNumber(totalCost, "Coût total");
       if (parsedCost < 0) throw new Error("Le coût total ne peut pas être négatif.");
       if (!locationId) throw new Error("Choisissez un emplacement.");
+      if (!occurredAt) throw new Error("Choisissez la date du mouvement.");
       const packaging = packagingId ? Number(packagingId) : null;
 
       if (operation === "receive") {
@@ -579,6 +763,7 @@ function OperationModal({
           packaging_id: packaging,
           quantity: parsedQuantity,
           total_cost: parsedCost,
+          occurred_at: occurredAt,
           reference: reference.trim() || null,
           note: note.trim() || null,
         });
@@ -589,7 +774,9 @@ function OperationModal({
           location_id: Number(locationId),
           packaging_id: packaging,
           quantity: parsedQuantity,
-          reference: reference.trim() || null,
+          occurred_at: occurredAt,
+          reference: selectedIssueLot ? selectedIssueLot.reference : null,
+          lot_locked: selectedIssueLot !== null,
           note: note.trim() || null,
         });
       } else if (operation === "transfer") {
@@ -598,22 +785,59 @@ function OperationModal({
         if (locationId === toLocationId) {
           throw new Error("Les emplacements de départ et d'arrivée doivent être différents.");
         }
+        const lines = articleLots
+          .map((lot) => {
+            const raw = lotQuantities[lots.indexOf(lot)] ?? "";
+            return {
+              reference: lot.reference,
+              quantity: parseNumberSafe(raw) ?? 0,
+            };
+          })
+          .filter((line) => line.quantity > 0);
+        if (lines.length === 0) {
+          throw new Error(
+            "Indiquez la quantité à transférer pour au moins un lot.",
+          );
+        }
+        const total = lines.reduce((sum, line) => sum + line.quantity, 0);
         await api.stock.transfer({
           article_id: Number(articleId),
           from_location_id: Number(locationId),
           to_location_id: Number(toLocationId),
-          packaging_id: packaging,
-          quantity: parsedQuantity,
-          reference: reference.trim() || null,
+          packaging_id: null,
+          quantity: total,
+          lots: lines,
+          occurred_at: occurredAt,
           note: note.trim() || null,
         });
       } else {
         if (!serviceId) throw new Error("Choisissez un service.");
+        const lotSelections = serviceLines
+          .map((line) => {
+            const value = serviceLots[line.consumed_article_id] ?? "";
+            const lot = value === "" ? null : lots[Number(value)];
+            if (!lot) return null;
+            return {
+              consumed_article_id: line.consumed_article_id,
+              reference: lot.reference,
+              locked: true,
+            };
+          })
+          .filter(
+            (
+              line,
+            ): line is {
+              consumed_article_id: number;
+              reference: string | null;
+              locked: boolean;
+            } => line !== null,
+          );
         await api.stock.runService({
           service_article_id: Number(serviceId),
           location_id: Number(locationId),
           quantity: parsedQuantity,
-          reference: reference.trim() || null,
+          lots: lotSelections,
+          occurred_at: occurredAt,
           note: note.trim() || null,
         });
       }
@@ -711,7 +935,7 @@ function OperationModal({
             </label>
           )}
 
-          {!isService && (
+          {!isService && operation !== "transfer" && (
             <label>
               <span>Conditionnement</span>
               <select
@@ -729,16 +953,39 @@ function OperationModal({
             </label>
           )}
 
-          <label>
-            <span>{quantityLabel}</span>
-            <input
-              type="number"
-              min="0"
-              step="any"
-              value={quantity}
-              onChange={(event) => setQuantity(event.target.value)}
-            />
-          </label>
+          {operation !== "transfer" && (
+            <label>
+              <span>{quantityLabel}</span>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                value={quantity}
+                onChange={(event) => setQuantity(event.target.value)}
+              />
+            </label>
+          )}
+
+          {operation === "issue" && articleLots.length > 0 && (
+            <label>
+              <span>Lot à sortir</span>
+              <select
+                value={issueLot}
+                onChange={(event) => setIssueLot(event.target.value)}
+              >
+                <option value="">FIFO — lot le plus ancien</option>
+                {articleLots.map((lot) => (
+                  <option
+                    key={`${lot.article_id}-${lots.indexOf(lot)}`}
+                    value={String(lots.indexOf(lot))}
+                  >
+                    {lot.reference ?? "Sans référence"} —{" "}
+                    {formatQuantity(lot.quantity_base)} dispo.
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
 
           {operation === "receive" && (
             <label>
@@ -767,6 +1014,41 @@ function OperationModal({
             </div>
           )}
 
+          {operation === "transfer" && (
+            <div className="service-preview">
+              <strong>Lots à transférer (unités de base)</strong>
+              {articleLots.map((lot) => {
+                const index = lots.indexOf(lot);
+                return (
+                  <label key={`${lot.article_id}-${index}`}>
+                    <span>
+                      {lot.reference ?? "Sans référence"} · dispo{" "}
+                      {formatQuantity(lot.quantity_base)}
+                    </span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      placeholder="0"
+                      value={lotQuantities[index] ?? ""}
+                      onChange={(event) =>
+                        setLotQuantities((current) => ({
+                          ...current,
+                          [index]: event.target.value,
+                        }))
+                      }
+                    />
+                  </label>
+                );
+              })}
+              {articleLots.length === 0 && (
+                <div className="form-hint">
+                  Aucun lot disponible à cet emplacement.
+                </div>
+              )}
+            </div>
+          )}
+
           {isService && serviceLines.length > 0 && (
             <div className="service-preview">
               <strong>Consommation prévue</strong>
@@ -780,19 +1062,322 @@ function OperationModal({
                     {formatQuantity(line.required)} requis /{" "}
                     {formatQuantity(line.available)} dispo.
                   </span>
+                  <select
+                    value={serviceLots[line.consumed_article_id] ?? ""}
+                    onChange={(event) =>
+                      setServiceLots((current) => ({
+                        ...current,
+                        [line.consumed_article_id]: event.target.value,
+                      }))
+                    }
+                  >
+                    <option value="">FIFO (défaut)</option>
+                    {lots
+                      .map((lot, index) => ({ lot, index }))
+                      .filter(
+                        ({ lot }) =>
+                          lot.article_id === line.consumed_article_id,
+                      )
+                      .map(({ lot, index }) => (
+                        <option key={index} value={String(index)}>
+                          {lot.reference ?? "Sans référence"} (
+                          {formatQuantity(lot.quantity_base)})
+                        </option>
+                      ))}
+                  </select>
                 </div>
               ))}
             </div>
           )}
 
           <label>
-            <span>Référence</span>
+            <span>Date du mouvement *</span>
             <input
-              type="text"
-              value={reference}
-              onChange={(event) => setReference(event.target.value)}
+              type="datetime-local"
+              value={occurredAt}
+              onChange={(event) => setOccurredAt(event.target.value)}
             />
           </label>
+
+          {operation === "receive" && (
+            <label>
+              <span>Référence du lot</span>
+              <input
+                type="text"
+                list="stock-reference-options"
+                value={reference}
+                placeholder="Nouvelle ou existante"
+                onChange={(event) => setReference(event.target.value)}
+              />
+              <datalist id="stock-reference-options">
+                {existingReferences.map((item) => (
+                  <option key={item} value={item} />
+                ))}
+              </datalist>
+            </label>
+          )}
+
+          <label>
+            <span>Note</span>
+            <textarea
+              rows={2}
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+            />
+          </label>
+
+          {error && <div className="error-banner">{error}</div>}
+        </div>
+
+        <footer className="form-actions">
+          <button type="button" className="secondary" onClick={onClose}>
+            Annuler
+          </button>
+          <button type="submit" className="primary" disabled={busy}>
+            Enregistrer
+          </button>
+        </footer>
+      </form>
+    </Modal>
+  );
+}
+
+function EditMovementModal({
+  movement,
+  articles,
+  locations,
+  packagings,
+  onClose,
+  onSaved,
+}: {
+  movement: StockMovementView;
+  articles: Article[];
+  locations: StockLocation[];
+  packagings: ArticlePackaging[];
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const isService = movement.kind === "service";
+  const isTransfer =
+    movement.kind === "transfer_in" || movement.kind === "transfer_out";
+  const article = articles.find((item) => item.id === movement.article_id);
+  const location = locations.find((item) => item.id === movement.location_id);
+  const articlePackagings = packagings.filter(
+    (item) => item.article_id === movement.article_id,
+  );
+
+  const [packagingId, setPackagingId] = useState(
+    movement.packaging_id ? String(movement.packaging_id) : "",
+  );
+  const [quantity, setQuantity] = useState(
+    movement.packaging_id && movement.input_quantity !== null
+      ? String(movement.input_quantity)
+      : String(movement.quantity_base),
+  );
+  const [totalCost, setTotalCost] = useState(String(movement.total_cost));
+  const [occurredAt, setOccurredAt] = useState(
+    toDateInputValue(movement.occurred_at),
+  );
+  const [reference, setReference] = useState(movement.reference ?? "");
+  const [existingReferences, setExistingReferences] = useState<string[]>([]);
+  const [note, setNote] = useState(movement.note ?? "");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void api.stock
+      .references(movement.article_id)
+      .then((rows) => {
+        if (!cancelled) setExistingReferences(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setExistingReferences([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [movement.article_id]);
+
+  const selectedPackaging = packagings.find(
+    (item) => item.id === Number(packagingId),
+  );
+  const factor = selectedPackaging?.base_unit_factor ?? 1;
+  const quantityNumber = parseNumberSafe(quantity);
+  const costNumber = parseNumberSafe(totalCost);
+  const baseQuantity =
+    quantityNumber !== null && quantityNumber > 0 ? quantityNumber * factor : 0;
+  const unitCost =
+    baseQuantity > 0 && costNumber !== null ? costNumber / baseQuantity : 0;
+
+  async function submit(event: FormEvent): Promise<void> {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      if (!occurredAt) throw new Error("Choisissez la date du mouvement.");
+      const payload: StockMovementUpdate = {
+        occurred_at: occurredAt,
+        note: note.trim() || null,
+      };
+
+      if (!isService) {
+        const nextReference = reference.trim() || null;
+        const referenceChanged = nextReference !== movement.reference;
+        let lotLocked = movement.reference_locked === 1;
+        if (movement.kind === "in") {
+          lotLocked = false;
+        } else if (isTransfer) {
+          lotLocked = movement.reference_locked === 1 || nextReference !== null;
+        } else if (referenceChanged) {
+          lotLocked = nextReference !== null;
+        }
+        payload.reference = nextReference;
+        payload.lot_locked = lotLocked;
+      }
+
+      if (!isService) {
+        const parsedQuantity = parseNumber(quantity, "Quantité");
+        if (parsedQuantity <= 0) {
+          throw new Error("La quantité doit être supérieure à 0.");
+        }
+        payload.quantity = parsedQuantity;
+        payload.packaging_id = packagingId ? Number(packagingId) : null;
+      }
+
+      if (movement.kind === "in") {
+        const parsedCost = parseNumber(totalCost, "Coût total");
+        if (parsedCost < 0) {
+          throw new Error("Le coût total ne peut pas être négatif.");
+        }
+        payload.total_cost = parsedCost;
+      }
+
+      await api.stock.updateMovement(movement.id, payload);
+      await onSaved();
+      onClose();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal title="Modifier le mouvement" onClose={onClose}>
+      <form className="form" onSubmit={(event) => void submit(event)}>
+        <div className="form-fields">
+          <div className="form-hint">
+            {article?.name ?? `Article #${movement.article_id}`} —{" "}
+            {location?.name ?? `Emplacement #${movement.location_id}`}
+            {isTransfer && movement.related_location_name
+              ? movement.kind === "transfer_out"
+                ? ` · ${movement.location_name} → ${movement.related_location_name}`
+                : ` · ${movement.related_location_name} → ${movement.location_name}`
+              : ""}
+          </div>
+
+          {isService ? (
+            <div className="form-hint">
+              La quantité consommée découle de la recette du service ; seules la
+              date, la référence et la note sont modifiables.
+            </div>
+          ) : (
+            <>
+              <label>
+                <span>Conditionnement</span>
+                <select
+                  value={packagingId}
+                  onChange={(event) => setPackagingId(event.target.value)}
+                >
+                  <option value="">Unité de base</option>
+                  {articlePackagings.map((packaging) => (
+                    <option key={packaging.id} value={packaging.id}>
+                      {packaging.name} ({formatQuantity(packaging.base_unit_factor)}{" "}
+                      unités)
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label>
+                <span>
+                  {selectedPackaging
+                    ? `Quantité (${selectedPackaging.name}) *`
+                    : "Quantité (unité de base) *"}
+                </span>
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={quantity}
+                  onChange={(event) => setQuantity(event.target.value)}
+                />
+              </label>
+
+              {movement.kind === "in" && (
+                <>
+                  <label>
+                    <span>Coût total (Ar) *</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={totalCost}
+                      onChange={(event) => setTotalCost(event.target.value)}
+                    />
+                  </label>
+                  {baseQuantity > 0 && (
+                    <div className="form-hint">
+                      Équivalent : {formatQuantity(baseQuantity)} unité(s) de base
+                      · coût unitaire : {formatMoney(unitCost)}
+                    </div>
+                  )}
+                </>
+              )}
+            </>
+          )}
+
+          <label>
+            <span>Date du mouvement *</span>
+            <input
+              type="datetime-local"
+              value={occurredAt}
+              onChange={(event) => setOccurredAt(event.target.value)}
+            />
+          </label>
+
+          {!isService && (
+            <label>
+              <span>
+                {movement.kind === "in"
+                  ? "Référence du lot"
+                  : isTransfer
+                    ? "Référence du lot transféré"
+                    : "Lot ciblé"}
+              </span>
+              <input
+                type="text"
+                list="edit-stock-references"
+                value={reference}
+                placeholder={
+                  movement.kind === "out" ? "Vide = FIFO" : "Nouvelle ou existante"
+                }
+                onChange={(event) => setReference(event.target.value)}
+              />
+              <datalist id="edit-stock-references">
+                {existingReferences.map((item) => (
+                  <option key={item} value={item} />
+                ))}
+              </datalist>
+            </label>
+          )}
+
+          {movement.kind === "out" && (
+            <div className="form-hint">
+              Laisser vide pour consommer le lot le plus ancien (FIFO).
+            </div>
+          )}
 
           <label>
             <span>Note</span>

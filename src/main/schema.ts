@@ -77,6 +77,7 @@ CREATE TABLE IF NOT EXISTS stock_movements (
   packaging_id INTEGER REFERENCES article_packaging(id) ON DELETE SET NULL,
   input_quantity REAL,
   reference TEXT,
+  reference_locked INTEGER NOT NULL DEFAULT 0 CHECK (reference_locked IN (0, 1)),
   note TEXT,
   group_id TEXT,
   service_article_id INTEGER REFERENCES articles(id) ON DELETE SET NULL,
@@ -91,6 +92,7 @@ CREATE TABLE IF NOT EXISTS stock_layers (
   quantity_base_initial REAL NOT NULL CHECK (quantity_base_initial > 0),
   remaining_base REAL NOT NULL CHECK (remaining_base >= 0),
   unit_cost_base REAL NOT NULL CHECK (unit_cost_base >= 0),
+  reference TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -108,6 +110,7 @@ CREATE INDEX IF NOT EXISTS idx_movements_location ON stock_movements(location_id
 CREATE INDEX IF NOT EXISTS idx_movements_occurred ON stock_movements(occurred_at);
 CREATE INDEX IF NOT EXISTS idx_movements_group ON stock_movements(group_id);
 CREATE INDEX IF NOT EXISTS idx_layers_article_location ON stock_layers(article_id, location_id, created_at, id);
+CREATE INDEX IF NOT EXISTS idx_layers_reference ON stock_layers(article_id, location_id, reference);
 CREATE INDEX IF NOT EXISTS idx_layers_movement ON stock_layers(movement_id);
 CREATE INDEX IF NOT EXISTS idx_allocations_movement ON stock_movement_allocations(movement_id);
 CREATE INDEX IF NOT EXISTS idx_allocations_layer ON stock_movement_allocations(layer_id);

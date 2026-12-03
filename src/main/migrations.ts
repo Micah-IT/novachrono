@@ -91,6 +91,36 @@ const migrations: Migration[] = [
       db.exec(schema);
     },
   },
+  {
+    version: 5,
+    name: "stock-lots",
+    up: (db) => {
+      const movementColumns = tableColumns(db, "stock_movements");
+      if (!movementColumns.has("reference_locked")) {
+        db.exec(
+          "ALTER TABLE stock_movements ADD COLUMN reference_locked INTEGER NOT NULL DEFAULT 0 CHECK (reference_locked IN (0, 1))",
+        );
+      }
+
+      const layerColumns = tableColumns(db, "stock_layers");
+      if (!layerColumns.has("reference")) {
+        db.exec("ALTER TABLE stock_layers ADD COLUMN reference TEXT");
+        // Les couches existantes reprennent la référence du mouvement qui les a
+        // créées, afin que le premier rejeu FIFO conserve les lots connus.
+        db.exec(`
+          UPDATE stock_layers
+          SET reference = (
+            SELECT reference FROM stock_movements
+            WHERE stock_movements.id = stock_layers.movement_id
+          )
+        `);
+      }
+
+      db.exec(
+        "CREATE INDEX IF NOT EXISTS idx_layers_reference ON stock_layers(article_id, location_id, reference)",
+      );
+    },
+  },
 ];
 
 export function migrate(db: DatabaseSync, options: MigrateOptions): MigrateResult {

@@ -18,7 +18,9 @@ import type {
   StockIssueInput,
   StockLevel,
   StockLocation,
+  StockLot,
   StockMovement,
+  StockMovementUpdate,
   StockMovementView,
   StockTransferInput,
   Unit,
@@ -80,6 +82,10 @@ const api: Api = {
     levels: () => ipcRenderer.invoke("stock:levels") as Promise<StockLevel[]>,
     movements: (limit?: number) =>
       ipcRenderer.invoke("stock:movements", limit) as Promise<StockMovementView[]>,
+    lots: (locationId: number) =>
+      ipcRenderer.invoke("stock:lots", locationId) as Promise<StockLot[]>,
+    references: (articleId: number) =>
+      ipcRenderer.invoke("stock:references", articleId) as Promise<string[]>,
     receive: (data: StockEntryInput) =>
       ipcRenderer.invoke("stock:receive", data) as Promise<StockMovement>,
     issue: (data: StockIssueInput) =>
@@ -88,6 +94,10 @@ const api: Api = {
       ipcRenderer.invoke("stock:transfer", data) as Promise<StockMovement[]>,
     runService: (data: ServiceRunInput) =>
       ipcRenderer.invoke("stock:runService", data) as Promise<StockMovement[]>,
+    updateMovement: (id: number, data: StockMovementUpdate) =>
+      ipcRenderer.invoke("stock:updateMovement", id, data) as Promise<StockMovement>,
+    removeMovement: (id: number) =>
+      ipcRenderer.invoke("stock:removeMovement", id) as Promise<void>,
   },
 };
 

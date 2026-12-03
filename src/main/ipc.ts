@@ -33,10 +33,22 @@ export function registerIpc(): void {
   ipcMain.handle("stock:movements", (_event, limit?: number) =>
     repository.stock.movements(limit),
   );
+  ipcMain.handle("stock:lots", (_event, locationId: number) =>
+    repository.stock.lots(locationId),
+  );
+  ipcMain.handle("stock:references", (_event, articleId: number) =>
+    repository.stock.references(articleId),
+  );
   ipcMain.handle("stock:receive", (_event, data) => repository.stock.receive(data));
   ipcMain.handle("stock:issue", (_event, data) => repository.stock.issue(data));
   ipcMain.handle("stock:transfer", (_event, data) => repository.stock.transfer(data));
   ipcMain.handle("stock:runService", (_event, data) =>
     repository.stock.runService(data),
+  );
+  ipcMain.handle("stock:updateMovement", (_event, id: number, data) =>
+    repository.stock.updateMovement(id, data),
+  );
+  ipcMain.handle("stock:removeMovement", (_event, id: number) =>
+    repository.stock.removeMovement(id),
   );
 }

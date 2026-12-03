@@ -59,22 +59,38 @@ Ces lignes décrivent la recette du service. Elles sont utilisées par l'action
 La page **Stock** gère un stock FIFO par **emplacement** (magasin, atelier,
 dépôt...). Les emplacements se créent dans la page **Emplacements**.
 
-Chaque opération écrit un mouvement immuable dans `stock_movements` :
+Chaque opération écrit un mouvement dans `stock_movements`, avec une date
+modifiable (par défaut maintenant) qui pilote l'ordre FIFO :
 
 - **Entrée** : quantité et coût total saisis dans l'unité de base ou dans un
   conditionnement. Le coût unitaire est calculé et une couche FIFO est créée.
-  Exemple : `1 ramette` à `25 000 Ar` = `500 feuilles` à `50 Ar/feuille`.
-- **Sortie** : consomme les couches les plus anciennes du même article et du
-  même emplacement. Le coût réel de sortie est la somme des couches utilisées.
+  Exemple : `1 ramette` à `25 000 Ar` = `500 feuilles` à `50 Ar/feuille`. Une
+  **référence** (lot) peut être saisie ou choisie parmi celles déjà utilisées
+  pour l'article ; une même référence peut regrouper plusieurs entrées.
+- **Sortie** : consomme les lots les plus anciens du même article et du même
+  emplacement. Par défaut le FIFO prend le lot dont la première couche est la
+  plus ancienne, puis ses couches dans l'ordre ; il est possible de forcer une
+  référence précise (y compris le lot sans référence). Le coût réel de sortie
+  est la somme des couches utilisées.
 - **Transfert** : sort d'un emplacement et recrée des couches équivalentes dans
-  l'autre, en conservant les coûts.
+  l'autre, en conservant les coûts et les références. Un transfert peut déplacer
+  plusieurs lots à la fois en indiquant une quantité par lot.
 - **Exécuter un service** : applique la recette du service (consommations) à la
-  quantité demandée, en une seule transaction. Si un composant manque, **rien**
-  n'est sorti.
+  quantité demandée, en une seule transaction. Chaque composant suit le FIFO par
+  défaut, ou peut cibler un lot précis. Si un composant manque, **rien** n'est
+  sorti.
 
-Le stock ne peut jamais devenir négatif : une sortie ou un service qui dépasse
-le disponible est refusé. Les niveaux affichent la quantité en unité de base, la
-valeur FIFO restante et une alerte lorsque le seuil minimum est atteint.
+Depuis l'onglet **Mouvements**, un mouvement peut être **modifié** (quantité,
+conditionnement, coût d'entrée, date, référence, note) ou **supprimé**. Le
+journal est alors rejoué dans l'ordre des dates et toutes les couches FIFO sont
+recalculées. Un transfert est modifié ou supprimé avec ses deux lignes, un
+service avec tous ses composants ; la quantité d'un service reste celle de sa
+recette.
+
+Le stock ne peut jamais devenir négatif : une sortie, un service ou une
+modification/suppression qui rendrait le disponible négatif est refusé et rien
+n'est changé. Les niveaux affichent la quantité en unité de base, la valeur FIFO
+restante et une alerte lorsque le seuil minimum est atteint.
 
 ## Sauvegarder / vider la base
 
@@ -103,8 +119,10 @@ npm test
 
 Les tests couvrent la migration d'une ancienne base, l'idempotence, les
 contraintes de consommation, le rollback en cas d'échec, la conversion des
-conditionnements, les sorties FIFO, les transferts et l'exécution atomique d'un
-service.
+conditionnements, les sorties FIFO par lot, les transferts mono- et multi-lots,
+l'exécution atomique d'un service avec choix du lot par composant et la
+modification/suppression des mouvements (recalcul FIFO, date personnalisée,
+refus du stock négatif).
 
 ## Build Windows
 

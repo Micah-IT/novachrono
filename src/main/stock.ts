@@ -6,8 +6,10 @@ import type {
   StockEntryInput,
   StockIssueInput,
   StockLevel,
+  StockLot,
   StockMovement,
   StockMovementKind,
+  StockMovementUpdate,
   StockMovementView,
   StockTransferInput,
 } from "../shared/types";
@@ -19,11 +21,19 @@ import { explodeService, roundQuantity } from "./consumption.ts";
  * Toutes les quantités sont stockées dans l'unité de base de l'article.
  * Chaque entrée crée une couche (`stock_layers`) avec son coût unitaire ; les
  * sorties consomment les couches les plus anciennes et écrivent le détail dans
- * `stock_movement_allocations`. Le journal `stock_movements` n'est jamais
- * modifié ni supprimé.
+ * `stock_movement_allocations`.
  *
- * Les fonctions de ce module ne gèrent pas la transaction : l'appelant doit
- * envelopper les écritures dans une transaction (voir `repository.stock`).
+ * Le journal `stock_movements` sert de source de vérité : une modification ou
+ * une suppression rejoue le journal et recalcule toutes les couches FIFO. Si le
+ * résultat rendrait le stock négatif, l'opération est refusée.
+ *
+ * Une **référence** identifie un lot d'un article. Par défaut le FIFO consomme
+ * le lot dont la plus ancienne couche est la plus vieille ; une sortie peut
+ * forcer une référence précise (`reference_locked = 1`), y compris le lot sans
+ * référence.
+ *
+ * Les fonctions de ce module gèrent leurs propres points de sauvegarde, mais
+ * l'appelant peut les envelopper dans une transaction (voir `repository.stock`).
  */
 
 interface MovementInput {
@@ -37,10 +47,12 @@ interface MovementInput {
   packaging_id?: number | null;
   input_quantity?: number | null;
   reference?: string | null;
+  reference_locked?: 0 | 1;
   note?: string | null;
   group_id?: string | null;
   service_article_id?: number | null;
   service_quantity?: number | null;
+  occurred_at?: string | null;
 }
 
 export interface StockAllocation {
@@ -48,6 +60,7 @@ export interface StockAllocation {
   quantity_base: number;
   unit_cost_base: number;
   total_cost: number;
+  reference: string | null;
 }
 
 function getArticle(db: DatabaseSync, id: number): Article {
@@ -112,12 +125,13 @@ function insertMovement(db: DatabaseSync, input: MovementInput): StockMovement {
   const info = db
     .prepare(
       `INSERT INTO stock_movements (
-        kind, article_id, location_id, related_location_id,
+        occurred_at, kind, article_id, location_id, related_location_id,
         quantity_base, unit_cost_base, total_cost, packaging_id, input_quantity,
-        reference, note, group_id, service_article_id, service_quantity
-      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        reference, reference_locked, note, group_id, service_article_id, service_quantity
+      ) VALUES (COALESCE(?, datetime('now')), ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     )
     .run(
+      normalizeOccurredAt(input.occurred_at),
       input.kind,
       input.article_id,
       input.location_id,
@@ -130,6 +144,7 @@ function insertMovement(db: DatabaseSync, input: MovementInput): StockMovement {
         ? null
         : roundQuantity(input.input_quantity),
       cleanText(input.reference),
+      input.reference_locked ?? 0,
       cleanText(input.note),
       input.group_id ?? null,
       input.service_article_id ?? null,
@@ -148,12 +163,13 @@ function insertLayer(
   movement: StockMovement,
   quantityBase: number,
   unitCostBase: number,
+  reference: string | null,
 ): void {
   db.prepare(
     `INSERT INTO stock_layers (
       movement_id, article_id, location_id, quantity_base_initial,
-      remaining_base, unit_cost_base, created_at
-    ) VALUES (?,?,?,?,?,?,?)`,
+      remaining_base, unit_cost_base, reference, created_at
+    ) VALUES (?,?,?,?,?,?,?,?)`,
   ).run(
     movement.id,
     movement.article_id,
@@ -161,6 +177,7 @@ function insertLayer(
     roundQuantity(quantityBase),
     roundQuantity(quantityBase),
     roundQuantity(unitCostBase),
+    cleanText(reference),
     movement.occurred_at,
   );
 }
@@ -172,53 +189,97 @@ function assertStockable(article: Article): Article {
   return article;
 }
 
-/** Répartit une sortie sur les couches les plus anciennes, sans les modifier. */
+/**
+ * Répartit une sortie sur les couches, sans les modifier.
+ *
+ * Les couches sont regroupées par référence (lot) : un lot est consommé
+ * entièrement, dans l'ordre de ses propres couches, avant de passer au lot
+ * suivant. L'ordre des lots suit leur plus ancienne couche. `locked` force une
+ * référence précise (y compris `null` = lot sans référence).
+ */
 export function planFifo(
   db: DatabaseSync,
   articleId: number,
   locationId: number,
   quantityBase: number,
+  options: { reference?: string | null; locked?: boolean } = {},
 ): StockAllocation[] {
   assertPositive(quantityBase, "La quantité");
   const required = roundQuantity(quantityBase);
+  const locked = options.locked === true;
+  const reference = options.reference ?? null;
 
-  const layers = db
+  const allLayers = db
     .prepare(
-      `SELECT id, remaining_base, unit_cost_base
+      `SELECT id, remaining_base, unit_cost_base, reference
        FROM stock_layers
-       WHERE article_id = ? AND location_id = ? AND remaining_base > 0
+       WHERE article_id = ? AND location_id = ?
        ORDER BY created_at, id`,
     )
     .all(articleId, locationId) as unknown as {
     id: number;
     remaining_base: number;
     unit_cost_base: number;
+    reference: string | null;
   }[];
+
+  // L'âge d'un lot est sa toute première couche, même épuisée : tant qu'il lui
+  // reste du stock, le lot garde son rang FIFO d'origine.
+  const lotOrder = new Map<string | null, number>();
+  allLayers.forEach((layer, index) => {
+    if (!lotOrder.has(layer.reference)) lotOrder.set(layer.reference, index);
+  });
+
+  const layers = allLayers.filter(
+    (layer) =>
+      layer.remaining_base > 0 && (!locked || layer.reference === reference),
+  );
 
   const available = roundQuantity(
     layers.reduce((total, layer) => total + layer.remaining_base, 0),
   );
   if (available < required) {
+    const lot = locked
+      ? ` pour la référence « ${reference ?? "sans référence"} »`
+      : "";
     throw new Error(
-      `Stock insuffisant : ${available} disponible(s) en unité de base, ${required} demandé(s).`,
+      `Stock insuffisant${lot} : ${available} disponible(s) en unité de base, ${required} demandé(s).`,
     );
   }
+
+  // Regrouper par lot puis ordonner selon l'âge du lot.
+  const lots = new Map<string | null, typeof layers>();
+  for (const layer of layers) {
+    const lot = lots.get(layer.reference);
+    if (lot) lot.push(layer);
+    else lots.set(layer.reference, [layer]);
+  }
+  const orderedLots = [...lots.entries()].sort(
+    (a, b) => (lotOrder.get(a[0]) ?? 0) - (lotOrder.get(b[0]) ?? 0),
+  );
 
   const allocations: StockAllocation[] = [];
   let remaining = required;
 
-  for (const layer of layers) {
-    if (remaining <= 0) break;
-    const quantity = Math.min(roundQuantity(Math.min(layer.remaining_base, remaining)), remaining);
-    if (quantity <= 0) continue;
+  for (const [, lot] of orderedLots) {
+    for (const layer of lot) {
+      if (remaining <= 0) break;
+      const quantity = Math.min(
+        roundQuantity(Math.min(layer.remaining_base, remaining)),
+        remaining,
+      );
+      if (quantity <= 0) continue;
 
-    allocations.push({
-      layer_id: layer.id,
-      quantity_base: quantity,
-      unit_cost_base: layer.unit_cost_base,
-      total_cost: roundQuantity(quantity * layer.unit_cost_base),
-    });
-    remaining = roundQuantity(remaining - quantity);
+      allocations.push({
+        layer_id: layer.id,
+        quantity_base: quantity,
+        unit_cost_base: layer.unit_cost_base,
+        total_cost: roundQuantity(quantity * layer.unit_cost_base),
+        reference: layer.reference,
+      });
+      remaining = roundQuantity(remaining - quantity);
+    }
+    if (remaining <= 0) break;
   }
 
   if (remaining > 0) {
@@ -275,189 +336,534 @@ function applyAllocations(
   }
 }
 
-/** Entrée en stock : crée une couche FIFO au coût réel. */
+function nowTimestamp(): string {
+  return new Date().toISOString().slice(0, 19).replace("T", " ");
+}
+
+/** Normalise une date ISO (ou datetime-local) en UTC « YYYY-MM-DD HH:MM:SS ». */
+function normalizeOccurredAt(value: string | null | undefined): string | null {
+  const text = value?.trim() ?? "";
+  if (!text) return null;
+  const date = new Date(text);
+  if (Number.isNaN(date.getTime())) {
+    throw new Error("Date de mouvement invalide.");
+  }
+  return date.toISOString().slice(0, 19).replace("T", " ");
+}
+
+function getMovement(db: DatabaseSync, id: number): StockMovement {
+  const row = db
+    .prepare("SELECT * FROM stock_movements WHERE id = ?")
+    .get(id) as unknown as StockMovement | undefined;
+  if (!row) throw new Error("Mouvement de stock introuvable.");
+  return row;
+}
+
+function withSavepoint<T>(db: DatabaseSync, fn: () => T): T {
+  db.exec("SAVEPOINT stock_change");
+  try {
+    const result = fn();
+    db.exec("RELEASE stock_change");
+    return result;
+  } catch (error) {
+    db.exec("ROLLBACK TO stock_change");
+    db.exec("RELEASE stock_change");
+    throw error;
+  }
+}
+
+function clearStockState(db: DatabaseSync): void {
+  db.exec("DELETE FROM stock_movement_allocations");
+  db.exec("DELETE FROM stock_layers");
+}
+
+function setMovementCost(
+  db: DatabaseSync,
+  id: number,
+  unitCost: number,
+  totalCost: number,
+): void {
+  db.prepare(
+    "UPDATE stock_movements SET unit_cost_base = ?, total_cost = ? WHERE id = ?",
+  ).run(roundQuantity(unitCost), roundQuantity(totalCost), id);
+}
+
+function groupIds(db: DatabaseSync, movement: StockMovement): number[] {
+  const groupId = movement.group_id;
+  const grouped =
+    groupId !== null &&
+    (movement.kind === "transfer_in" ||
+      movement.kind === "transfer_out" ||
+      movement.kind === "service");
+  if (!grouped || groupId === null) return [movement.id];
+
+  const rows = db
+    .prepare("SELECT id FROM stock_movements WHERE group_id = ? ORDER BY id")
+    .all(groupId) as unknown as { id: number }[];
+  return rows.map((row) => row.id);
+}
+
+/** Entrée en stock : crée une couche FIFO au coût réel, rattachée à un lot. */
 export function receiveStock(db: DatabaseSync, input: StockEntryInput): StockMovement {
-  const article = assertStockable(getArticle(db, input.article_id));
-  getLocation(db, input.location_id);
-  assertCost(input.total_cost ?? 0);
+  return withSavepoint(db, () => {
+    const article = assertStockable(getArticle(db, input.article_id));
+    getLocation(db, input.location_id);
+    assertCost(input.total_cost ?? 0);
 
-  const baseQuantity = toBaseQuantity(
-    db,
-    article.id,
-    input.packaging_id ?? null,
-    input.quantity,
-  );
-  const unitCost = roundQuantity((input.total_cost ?? 0) / baseQuantity);
+    const baseQuantity = toBaseQuantity(
+      db,
+      article.id,
+      input.packaging_id ?? null,
+      input.quantity,
+    );
+    const reference = cleanText(input.reference);
 
-  const movement = insertMovement(db, {
-    kind: "in",
-    article_id: article.id,
-    location_id: input.location_id,
-    quantity_base: baseQuantity,
-    unit_cost_base: unitCost,
-    total_cost: input.total_cost ?? 0,
-    packaging_id: input.packaging_id ?? null,
-    input_quantity: input.quantity,
-    reference: input.reference,
-    note: input.note,
+    const movement = insertMovement(db, {
+      kind: "in",
+      article_id: article.id,
+      location_id: input.location_id,
+      quantity_base: baseQuantity,
+      unit_cost_base: 0,
+      total_cost: input.total_cost ?? 0,
+      packaging_id: input.packaging_id ?? null,
+      input_quantity: input.quantity,
+      reference,
+      reference_locked: 0,
+      note: input.note,
+      occurred_at: normalizeOccurredAt(input.occurred_at) ?? nowTimestamp(),
+    });
+
+    rebuildStockState(db);
+    return getMovement(db, movement.id);
   });
-
-  insertLayer(db, movement, baseQuantity, unitCost);
-  return movement;
 }
 
-/** Sortie manuelle : consomme les couches FIFO, refuse le stock négatif. */
+/** Sortie manuelle : consomme un lot précis ou le FIFO, refuse le stock négatif. */
 export function issueStock(db: DatabaseSync, input: StockIssueInput): StockMovement {
-  const article = assertStockable(getArticle(db, input.article_id));
-  getLocation(db, input.location_id);
+  return withSavepoint(db, () => {
+    const article = assertStockable(getArticle(db, input.article_id));
+    getLocation(db, input.location_id);
 
-  const baseQuantity = toBaseQuantity(
-    db,
-    article.id,
-    input.packaging_id ?? null,
-    input.quantity,
-  );
-  const allocations = planFifo(db, article.id, input.location_id, baseQuantity);
-  const cost = summarize(allocations);
+    const baseQuantity = toBaseQuantity(
+      db,
+      article.id,
+      input.packaging_id ?? null,
+      input.quantity,
+    );
+    const selectedReference = cleanText(input.reference);
+    const locked = input.lot_locked === true || selectedReference !== null;
 
-  const movement = insertMovement(db, {
-    kind: "out",
-    article_id: article.id,
-    location_id: input.location_id,
-    quantity_base: baseQuantity,
-    unit_cost_base: cost.unit,
-    total_cost: cost.total,
-    packaging_id: input.packaging_id ?? null,
-    input_quantity: input.quantity,
-    reference: input.reference,
-    note: input.note,
+    const movement = insertMovement(db, {
+      kind: "out",
+      article_id: article.id,
+      location_id: input.location_id,
+      quantity_base: baseQuantity,
+      unit_cost_base: 0,
+      total_cost: 0,
+      packaging_id: input.packaging_id ?? null,
+      input_quantity: input.quantity,
+      reference: locked ? selectedReference : null,
+      reference_locked: locked ? 1 : 0,
+      note: input.note,
+      occurred_at: normalizeOccurredAt(input.occurred_at) ?? nowTimestamp(),
+    });
+
+    rebuildStockState(db);
+    return getMovement(db, movement.id);
   });
-
-  applyAllocations(db, movement.id, allocations);
-  return movement;
 }
 
-/** Transfert entre emplacements : conserve les coûts des couches. */
+/** Transfert entre emplacements : conserve les lots et les coûts des couches. */
 export function transferStock(
   db: DatabaseSync,
   input: StockTransferInput,
 ): StockMovement[] {
-  if (input.from_location_id === input.to_location_id) {
-    throw new Error("Les emplacements de départ et d'arrivée doivent être différents.");
-  }
+  return withSavepoint(db, () => {
+    if (input.from_location_id === input.to_location_id) {
+      throw new Error("Les emplacements de départ et d'arrivée doivent être différents.");
+    }
 
-  const article = assertStockable(getArticle(db, input.article_id));
-  getLocation(db, input.from_location_id);
-  getLocation(db, input.to_location_id);
+    const article = assertStockable(getArticle(db, input.article_id));
+    getLocation(db, input.from_location_id);
+    getLocation(db, input.to_location_id);
+    const occurredAt = normalizeOccurredAt(input.occurred_at) ?? nowTimestamp();
 
-  const baseQuantity = toBaseQuantity(
-    db,
-    article.id,
-    input.packaging_id ?? null,
-    input.quantity,
-  );
-  const allocations = planFifo(db, article.id, input.from_location_id, baseQuantity);
-  const cost = summarize(allocations);
-  const groupId = randomUUID();
+    interface TransferSplit {
+      reference: string | null;
+      baseQuantity: number;
+      packagingId: number | null;
+      inputQuantity: number;
+      locked: boolean;
+    }
 
-  const outMovement = insertMovement(db, {
-    kind: "transfer_out",
-    article_id: article.id,
-    location_id: input.from_location_id,
-    related_location_id: input.to_location_id,
-    quantity_base: baseQuantity,
-    unit_cost_base: cost.unit,
-    total_cost: cost.total,
-    packaging_id: input.packaging_id ?? null,
-    input_quantity: input.quantity,
-    reference: input.reference,
-    note: input.note,
-    group_id: groupId,
+    // Plusieurs lots : chaque lot part dans son propre couple de mouvements,
+    // pour que la modification/suppression d'une ligne reste locale au lot.
+    const splits: TransferSplit[] =
+      input.lots && input.lots.length > 0
+        ? input.lots.map((lot) => {
+            assertPositive(lot.quantity, "La quantité transférée");
+            return {
+              reference: cleanText(lot.reference),
+              baseQuantity: roundQuantity(lot.quantity),
+              packagingId: null,
+              inputQuantity: roundQuantity(lot.quantity),
+              locked: true,
+            };
+          })
+        : [
+            (() => {
+              const reference = cleanText(input.reference);
+              return {
+                reference,
+                baseQuantity: toBaseQuantity(
+                  db,
+                  article.id,
+                  input.packaging_id ?? null,
+                  input.quantity,
+                ),
+                packagingId: input.packaging_id ?? null,
+                inputQuantity: input.quantity,
+                locked: reference !== null,
+              };
+            })(),
+          ];
+
+    const ids: number[] = [];
+
+    for (const split of splits) {
+      const groupId = randomUUID();
+      const common = {
+        article_id: article.id,
+        quantity_base: split.baseQuantity,
+        unit_cost_base: 0,
+        total_cost: 0,
+        packaging_id: split.packagingId,
+        input_quantity: split.inputQuantity,
+        reference: split.reference,
+        reference_locked: split.locked ? (1 as const) : (0 as const),
+        note: input.note,
+        group_id: groupId,
+        occurred_at: occurredAt,
+      };
+
+      const outMovement = insertMovement(db, {
+        ...common,
+        kind: "transfer_out",
+        location_id: input.from_location_id,
+        related_location_id: input.to_location_id,
+      });
+
+      const inMovement = insertMovement(db, {
+        ...common,
+        kind: "transfer_in",
+        location_id: input.to_location_id,
+        related_location_id: input.from_location_id,
+      });
+
+      ids.push(outMovement.id, inMovement.id);
+    }
+
+    rebuildStockState(db);
+    return ids.map((id) => getMovement(db, id));
   });
-  applyAllocations(db, outMovement.id, allocations);
-
-  const inMovement = insertMovement(db, {
-    kind: "transfer_in",
-    article_id: article.id,
-    location_id: input.to_location_id,
-    related_location_id: input.from_location_id,
-    quantity_base: baseQuantity,
-    unit_cost_base: cost.unit,
-    total_cost: cost.total,
-    packaging_id: input.packaging_id ?? null,
-    input_quantity: input.quantity,
-    reference: input.reference,
-    note: input.note,
-    group_id: groupId,
-  });
-
-  for (const allocation of allocations) {
-    insertLayer(
-      db,
-      inMovement,
-      allocation.quantity_base,
-      allocation.unit_cost_base,
-    );
-  }
-
-  return [outMovement, inMovement];
 }
 
 /** Exécute un service : sort les composants FIFO, en une seule opération. */
 export function runService(db: DatabaseSync, input: ServiceRunInput): StockMovement[] {
-  const service = getArticle(db, input.service_article_id);
-  if (service.stockable) {
-    throw new Error("Seul un article non suivi en stock peut être exécuté comme service.");
-  }
-  getLocation(db, input.location_id);
-  assertPositive(input.quantity, "La quantité de service");
+  return withSavepoint(db, () => {
+    const service = getArticle(db, input.service_article_id);
+    if (service.stockable) {
+      throw new Error("Seul un article non suivi en stock peut être exécuté comme service.");
+    }
+    getLocation(db, input.location_id);
+    assertPositive(input.quantity, "La quantité de service");
 
-  const lines = explodeService(db, service.id);
-  if (lines.length === 0) {
-    throw new Error("Ce service n'a aucune consommation à sortir.");
-  }
+    const lines = explodeService(db, service.id);
+    if (lines.length === 0) {
+      throw new Error("Ce service n'a aucune consommation à sortir.");
+    }
 
-  // Tout est vérifié avant la moindre écriture : un service ne peut pas
-  // consommer la moitié de ses composants puis échouer.
-  const plans = lines.map((line) => {
-    const consumed = getArticle(db, line.consumed_article_id);
-    if (!consumed.stockable) {
+    const selections = new Map(
+      (input.lots ?? []).map((lot) => [
+        lot.consumed_article_id,
+        {
+          reference: cleanText(lot.reference),
+          locked: lot.locked === true || cleanText(lot.reference) !== null,
+        },
+      ]),
+    );
+
+    const groupId = randomUUID();
+    const occurredAt = normalizeOccurredAt(input.occurred_at) ?? nowTimestamp();
+    const ids: number[] = [];
+
+    // Toutes les lignes sont enregistrées puis rejouées ensemble : si un
+    // composant manque, le point de sauvegarde annule l'ensemble.
+    for (const line of lines) {
+      const consumed = getArticle(db, line.consumed_article_id);
+      if (!consumed.stockable) {
+        throw new Error(
+          `L'article « ${consumed.name} » n'est plus suivi en stock : corrigez sa fiche avant d'exécuter le service.`,
+        );
+      }
+      const quantity = roundQuantity(line.base_quantity * input.quantity);
+      assertPositive(quantity, "La quantité consommée");
+
+      const selection = selections.get(consumed.id);
+      const locked = selection?.locked === true;
+
+      const movement = insertMovement(db, {
+        kind: "service",
+        article_id: consumed.id,
+        location_id: input.location_id,
+        quantity_base: quantity,
+        unit_cost_base: 0,
+        total_cost: 0,
+        reference: locked ? selection?.reference ?? null : null,
+        reference_locked: locked ? 1 : 0,
+        note: input.note,
+        group_id: groupId,
+        service_article_id: service.id,
+        service_quantity: input.quantity,
+        occurred_at: occurredAt,
+      });
+      ids.push(movement.id);
+    }
+
+    rebuildStockState(db);
+    return ids.map((id) => getMovement(db, id));
+  });
+}
+
+/**
+ * Recalcule toutes les couches FIFO et allocations à partir du journal.
+ * Les mouvements sont rejoués dans l'ordre de leur date puis de leur id.
+ * L'appelant doit fournir une transaction ou un point de sauvegarde.
+ */
+export function rebuildStockState(db: DatabaseSync): void {
+  clearStockState(db);
+
+  const movements = db
+    .prepare("SELECT * FROM stock_movements ORDER BY occurred_at, id")
+    .all() as unknown as StockMovement[];
+  const transfers = new Map<string, StockAllocation[]>();
+
+  for (const movement of movements) {
+    switch (movement.kind) {
+      case "in":
+      case "adjustment": {
+        const unitCost =
+          movement.quantity_base > 0
+            ? roundQuantity(movement.total_cost / movement.quantity_base)
+            : 0;
+        setMovementCost(db, movement.id, unitCost, movement.total_cost);
+        insertLayer(
+          db,
+          movement,
+          movement.quantity_base,
+          unitCost,
+          movement.reference,
+        );
+        break;
+      }
+      case "out":
+      case "service": {
+        const allocations = planFifo(
+          db,
+          movement.article_id,
+          movement.location_id,
+          movement.quantity_base,
+          {
+            reference: movement.reference,
+            locked: movement.reference_locked === 1,
+          },
+        );
+        const cost = summarize(allocations);
+        setMovementCost(db, movement.id, cost.unit, cost.total);
+        applyAllocations(db, movement.id, allocations);
+        break;
+      }
+      case "transfer_out": {
+        const allocations = planFifo(
+          db,
+          movement.article_id,
+          movement.location_id,
+          movement.quantity_base,
+          {
+            reference: movement.reference,
+            locked: movement.reference_locked === 1,
+          },
+        );
+        const cost = summarize(allocations);
+        setMovementCost(db, movement.id, cost.unit, cost.total);
+        applyAllocations(db, movement.id, allocations);
+        if (movement.group_id) transfers.set(movement.group_id, allocations);
+        break;
+      }
+      case "transfer_in": {
+        const allocations = movement.group_id
+          ? transfers.get(movement.group_id)
+          : undefined;
+        if (!allocations) {
+          throw new Error("Transfert entrant sans sortie correspondante.");
+        }
+        const cost = summarize(allocations);
+        setMovementCost(db, movement.id, cost.unit, cost.total);
+        for (const allocation of allocations) {
+          insertLayer(
+            db,
+            movement,
+            allocation.quantity_base,
+            allocation.unit_cost_base,
+            allocation.reference,
+          );
+        }
+        if (movement.group_id) transfers.delete(movement.group_id);
+        break;
+      }
+      default: {
+        const kind: string = (movement as { kind: string }).kind;
+        throw new Error(`Type de mouvement inconnu : ${kind}`);
+      }
+    }
+  }
+}
+
+function rebuildOrRefuse(db: DatabaseSync): void {
+  try {
+    rebuildStockState(db);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`Modification refusée : ${message}`);
+  }
+}
+
+/** Modifie un mouvement puis rejoue le journal pour recalculer le FIFO. */
+export function updateStockMovement(
+  db: DatabaseSync,
+  id: number,
+  data: StockMovementUpdate,
+): StockMovement {
+  return withSavepoint(db, () => {
+    const movement = getMovement(db, id);
+    const isService = movement.kind === "service";
+    const isTransfer =
+      movement.kind === "transfer_out" || movement.kind === "transfer_in";
+
+    if (
+      isService &&
+      (data.quantity !== undefined ||
+        data.packaging_id !== undefined ||
+        data.reference !== undefined)
+    ) {
       throw new Error(
-        `L'article « ${consumed.name} » n'est plus suivi en stock : corrigez sa fiche avant d'exécuter le service.`,
+        "La quantité et le lot d'un service découlent de sa recette ; seules la date et la note sont modifiables.",
       );
     }
-    const quantity = roundQuantity(line.base_quantity * input.quantity);
-    assertPositive(quantity, "La quantité consommée");
-    return {
-      article: consumed,
-      quantity,
-      allocations: planFifo(db, consumed.id, input.location_id, quantity),
-    };
+    if (data.total_cost !== undefined && movement.kind !== "in") {
+      throw new Error("Seul un mouvement d'entrée a un coût modifiable.");
+    }
+
+    const packagingId =
+      data.packaging_id !== undefined ? data.packaging_id : movement.packaging_id;
+    if (data.quantity !== undefined) {
+      assertPositive(data.quantity, "La quantité");
+    }
+    const baseQuantity =
+      data.quantity !== undefined
+        ? toBaseQuantity(db, movement.article_id, packagingId ?? null, data.quantity)
+        : null;
+    if (data.total_cost !== undefined) assertCost(data.total_cost);
+
+    let occurredAt: string | null = null;
+    if (data.occurred_at !== undefined) {
+      occurredAt = normalizeOccurredAt(data.occurred_at);
+      if (!occurredAt) throw new Error("La date du mouvement est requise.");
+    }
+
+    const reference =
+      data.reference !== undefined ? cleanText(data.reference) : movement.reference;
+    const note = data.note !== undefined ? cleanText(data.note) : movement.note;
+
+    let referenceLocked: 0 | 1;
+    if (movement.kind === "in") {
+      referenceLocked = 0;
+    } else if (data.reference !== undefined) {
+      referenceLocked =
+        data.lot_locked !== undefined
+          ? data.lot_locked
+            ? 1
+            : 0
+          : reference !== null
+            ? 1
+            : 0;
+    } else if (data.lot_locked !== undefined) {
+      referenceLocked = data.lot_locked ? 1 : 0;
+    } else {
+      referenceLocked = movement.reference_locked === 1 ? 1 : 0;
+    }
+
+    const targets = isTransfer || (isService && movement.group_id !== null)
+      ? groupIds(db, movement)
+      : [movement.id];
+    clearStockState(db);
+
+    for (const targetId of targets) {
+      const assignments: string[] = [];
+      const values: unknown[] = [];
+
+      if (data.quantity !== undefined && baseQuantity !== null) {
+        assignments.push("quantity_base = ?", "packaging_id = ?", "input_quantity = ?");
+        values.push(
+          roundQuantity(baseQuantity),
+          packagingId ?? null,
+          roundQuantity(data.quantity),
+        );
+      }
+      if (data.total_cost !== undefined) {
+        assignments.push("total_cost = ?");
+        values.push(roundQuantity(data.total_cost));
+      }
+      if (occurredAt !== null) {
+        assignments.push("occurred_at = ?");
+        values.push(occurredAt);
+      }
+      // Un service peut cibler un lot différent par composant : on ne touche
+      // aux références que si elles sont explicitement modifiées.
+      if (data.reference !== undefined || data.lot_locked !== undefined) {
+        assignments.push("reference = ?", "reference_locked = ?");
+        values.push(reference, referenceLocked);
+      }
+      assignments.push("note = ?");
+      values.push(note);
+      values.push(targetId);
+
+      db.prepare(
+        `UPDATE stock_movements SET ${assignments.join(", ")} WHERE id = ?`,
+      ).run(...(values as never[]));
+    }
+
+    rebuildOrRefuse(db);
+    return getMovement(db, movement.id);
   });
+}
 
-  const groupId = randomUUID();
-  const movements: StockMovement[] = [];
+/** Supprime un mouvement (ou tout un groupe transfert/service) puis rejoue le FIFO. */
+export function removeStockMovement(db: DatabaseSync, id: number): void {
+  withSavepoint(db, () => {
+    const movement = getMovement(db, id);
+    const targets =
+      movement.kind === "transfer_in" ||
+      movement.kind === "transfer_out" ||
+      movement.kind === "service"
+        ? groupIds(db, movement)
+        : [movement.id];
 
-  for (const plan of plans) {
-    const cost = summarize(plan.allocations);
-    const movement = insertMovement(db, {
-      kind: "service",
-      article_id: plan.article.id,
-      location_id: input.location_id,
-      quantity_base: plan.quantity,
-      unit_cost_base: cost.unit,
-      total_cost: cost.total,
-      reference: input.reference,
-      note: input.note,
-      group_id: groupId,
-      service_article_id: service.id,
-      service_quantity: input.quantity,
-    });
-    applyAllocations(db, movement.id, plan.allocations);
-    movements.push(movement);
-  }
-
-  return movements;
+    clearStockState(db);
+    const remove = db.prepare("DELETE FROM stock_movements WHERE id = ?");
+    for (const targetId of targets) remove.run(targetId);
+    rebuildOrRefuse(db);
+  });
 }
 
 /** Niveaux de stock par article stockable et par emplacement (zéro inclus). */
@@ -504,10 +910,49 @@ export function stockMovements(db: DatabaseSync, limit = 200): StockMovementView
        LEFT JOIN stock_locations rl ON rl.id = sm.related_location_id
        LEFT JOIN article_packaging ap ON ap.id = sm.packaging_id
        LEFT JOIN articles sa ON sa.id = sm.service_article_id
-       ORDER BY sm.id DESC
+       ORDER BY sm.occurred_at DESC, sm.id DESC
        LIMIT ?`,
     )
     .all(safeLimit) as unknown as StockMovementView[];
+}
+
+/**
+ * Lots disponibles à un emplacement, agrégés par article et par référence.
+ * L'ordre suit la plus ancienne couche de chaque lot (ordre FIFO).
+ */
+export function stockLots(db: DatabaseSync, locationId: number): StockLot[] {
+  return db
+    .prepare(
+      `SELECT
+         sl.article_id,
+         sl.location_id,
+         sl.reference,
+         ROUND(SUM(sl.remaining_base), 6) AS quantity_base
+       FROM stock_layers sl
+       WHERE sl.location_id = ? AND sl.remaining_base > 0
+       GROUP BY sl.article_id, sl.reference
+       ORDER BY sl.article_id, (
+         SELECT MIN(all_layers.created_at)
+         FROM stock_layers all_layers
+         WHERE all_layers.article_id = sl.article_id
+           AND all_layers.location_id = sl.location_id
+           AND all_layers.reference IS sl.reference
+       ), sl.reference COLLATE NOCASE`,
+    )
+    .all(locationId) as unknown as StockLot[];
+}
+
+/** Références déjà utilisées pour un article (suggestions à l'entrée). */
+export function stockReferences(db: DatabaseSync, articleId: number): string[] {
+  const rows = db
+    .prepare(
+      `SELECT DISTINCT reference
+       FROM stock_movements
+       WHERE article_id = ? AND reference IS NOT NULL AND TRIM(reference) <> ''
+       ORDER BY reference COLLATE NOCASE`,
+    )
+    .all(articleId) as unknown as { reference: string }[];
+  return rows.map((row) => row.reference);
 }
 
 /** Quantité restante d'un article dans un emplacement. */

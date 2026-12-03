@@ -4,10 +4,14 @@ import { wouldCreateCycle, type ConsumptionEdge } from "./consumption";
 import {
   issueStock,
   receiveStock,
+  removeStockMovement,
   runService,
   stockLevels,
+  stockLots,
   stockMovements,
+  stockReferences,
   transferStock,
+  updateStockMovement,
 } from "./stock";
 import type {
   Article,
@@ -28,6 +32,8 @@ import type {
   StockLocation,
   StockMovement,
   StockLevel,
+  StockLot,
+  StockMovementUpdate,
   StockMovementView,
   StockTransferInput,
   Unit,
@@ -460,6 +466,9 @@ export const repository = {
     levels: (): StockLevel[] => stockLevels(getDb()),
     movements: (limit?: number): StockMovementView[] =>
       stockMovements(getDb(), limit ?? 200),
+    lots: (locationId: number): StockLot[] => stockLots(getDb(), locationId),
+    references: (articleId: number): string[] =>
+      stockReferences(getDb(), articleId),
     receive: (data: StockEntryInput): StockMovement =>
       transaction(() => receiveStock(getDb(), data)),
     issue: (data: StockIssueInput): StockMovement =>
@@ -468,5 +477,9 @@ export const repository = {
       transaction(() => transferStock(getDb(), data)),
     runService: (data: ServiceRunInput): StockMovement[] =>
       transaction(() => runService(getDb(), data)),
+    updateMovement: (id: number, data: StockMovementUpdate): StockMovement =>
+      transaction(() => updateStockMovement(getDb(), id, data)),
+    removeMovement: (id: number): void =>
+      transaction(() => removeStockMovement(getDb(), id)),
   },
 };

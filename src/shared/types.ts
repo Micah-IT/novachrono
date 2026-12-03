@@ -72,7 +72,10 @@ export interface StockMovement {
   total_cost: number;
   packaging_id: number | null;
   input_quantity: number | null;
+  /** Référence du lot (entrée) ou lot ciblé (sortie, transfert, service). */
   reference: string | null;
+  /** 1 = la sortie doit consommer exactement cette référence (null = lot sans référence). */
+  reference_locked: 0 | 1;
   note: string | null;
   group_id: string | null;
   service_article_id: number | null;
@@ -98,6 +101,27 @@ export interface StockLevel {
   min_stock: number;
 }
 
+/** Quantité restante d'un lot (référence) à un emplacement. */
+export interface StockLot {
+  article_id: number;
+  location_id: number;
+  reference: string | null;
+  quantity_base: number;
+}
+
+/** Ligne de transfert : quantité en unité de base d'un lot donné. */
+export interface StockLotLine {
+  reference: string | null;
+  quantity: number;
+}
+
+/** Lot choisi pour un composant d'un service. */
+export interface StockLotSelection {
+  consumed_article_id: number;
+  reference: string | null;
+  locked: boolean;
+}
+
 export interface StockEntryInput {
   article_id: number;
   location_id: number;
@@ -106,6 +130,7 @@ export interface StockEntryInput {
   total_cost: number;
   reference?: string | null;
   note?: string | null;
+  occurred_at?: string | null;
 }
 
 export interface StockIssueInput {
@@ -113,8 +138,11 @@ export interface StockIssueInput {
   location_id: number;
   packaging_id: number | null;
   quantity: number;
+  /** Lot à sortir ; null avec lot_locked = true cible le lot sans référence. */
   reference?: string | null;
+  lot_locked?: boolean;
   note?: string | null;
+  occurred_at?: string | null;
 }
 
 export interface StockTransferInput {
@@ -124,24 +152,43 @@ export interface StockTransferInput {
   packaging_id: number | null;
   quantity: number;
   reference?: string | null;
+  /** Transfert de plusieurs lots en une seule opération (quantités de base). */
+  lots?: StockLotLine[];
   note?: string | null;
+  occurred_at?: string | null;
 }
 
 export interface ServiceRunInput {
   service_article_id: number;
   location_id: number;
   quantity: number;
-  reference?: string | null;
+  /** Lot forcé par composant ; absent = FIFO par défaut. */
+  lots?: StockLotSelection[];
   note?: string | null;
+  occurred_at?: string | null;
+}
+
+export interface StockMovementUpdate {
+  quantity?: number;
+  packaging_id?: number | null;
+  total_cost?: number;
+  reference?: string | null;
+  lot_locked?: boolean;
+  note?: string | null;
+  occurred_at?: string | null;
 }
 
 export interface StockApi {
   levels(): Promise<StockLevel[]>;
   movements(limit?: number): Promise<StockMovementView[]>;
+  lots(locationId: number): Promise<StockLot[]>;
+  references(articleId: number): Promise<string[]>;
   receive(data: StockEntryInput): Promise<StockMovement>;
   issue(data: StockIssueInput): Promise<StockMovement>;
   transfer(data: StockTransferInput): Promise<StockMovement[]>;
   runService(data: ServiceRunInput): Promise<StockMovement[]>;
+  updateMovement(id: number, data: StockMovementUpdate): Promise<StockMovement>;
+  removeMovement(id: number): Promise<void>;
 }
 
 export type NewStockLocation = Omit<StockLocation, "id">;

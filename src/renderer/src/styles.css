@@ -948,9 +948,21 @@ td.empty {
 .service-line {
   display: flex;
   justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
   font-size: 12px;
   font-weight: 700;
+}
+
+.service-line select {
+  flex: 1 1 150px;
+  min-width: 0;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 5px 6px;
+  font-size: 12px;
+  background: #ffffff;
 }
 
 .service-line.ok {
