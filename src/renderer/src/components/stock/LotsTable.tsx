@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { StockLotDetail } from "@shared/types";
-import { formatMoney, formatQuantity } from "./stock-format";
+import { formatDate, formatMoney, formatQuantity } from "./stock-format";
 
 interface LotsTableProps {
   rows: StockLotDetail[];
@@ -18,6 +18,7 @@ export function LotsTable({ rows, search, loading }: LotsTableProps) {
         row.reference ?? "",
         row.location_name,
         row.unit_name ?? "",
+        row.opened_at,
       ]
         .join(" ")
         .toLowerCase()
@@ -39,6 +40,7 @@ export function LotsTable({ rows, search, loading }: LotsTableProps) {
               <th>Article</th>
               <th>Lot / Référence</th>
               <th>Emplacement</th>
+              <th>Date d'entrée</th>
               <th className="num">Quantité dispo</th>
               <th className="num">Prix unitaire</th>
               <th className="num">Valeur</th>
@@ -54,6 +56,7 @@ export function LotsTable({ rows, search, loading }: LotsTableProps) {
                   {row.reference ?? "Sans référence"}
                 </td>
                 <td title={row.location_name}>{row.location_name}</td>
+                <td title={row.opened_at}>{formatDate(row.opened_at)}</td>
                 <td className="num">
                   {formatQuantity(row.quantity_base)}
                   {row.unit_name ? ` ${row.unit_name}` : ""}
@@ -67,7 +70,7 @@ export function LotsTable({ rows, search, loading }: LotsTableProps) {
             ))}
             {filtered.length === 0 && (
               <tr>
-                <td className="empty" colSpan={6}>
+                <td className="empty" colSpan={7}>
                   {loading ? "Chargement..." : "Aucun lot en stock"}
                 </td>
               </tr>
