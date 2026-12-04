@@ -13,12 +13,16 @@ import {
 } from "./catalog/fields";
 import { CrudPage } from "./components/CrudPage";
 import AuditPage from "./components/AuditPage";
+import BackupPage from "./components/BackupPage";
+import DashboardPage from "./components/DashboardPage";
 import InventoryPage from "./components/InventoryPage";
 import LotPricesPage from "./components/LotPricesPage";
 import StockPage from "./components/StockPage";
+import StockSituationPage from "./components/StockSituationPage";
 import TradePage from "./components/TradePage";
 
 type PageKey =
+  | "dashboard"
   | "articles"
   | "categories"
   | "units"
@@ -26,13 +30,15 @@ type PageKey =
   | "articlePackaging"
   | "articleConsumptions"
   | "stock"
+  | "stockSituation"
   | "stockLocations"
   | "inventory"
   | "purchases"
   | "sales"
   | "lotPrices"
   | "partners"
-  | "audit";
+  | "audit"
+  | "backups";
 
 interface NavGroup {
   label: string;
@@ -40,6 +46,10 @@ interface NavGroup {
 }
 
 const navGroups: NavGroup[] = [
+  {
+    label: "Accueil",
+    items: [{ key: "dashboard", label: "Tableau de bord" }],
+  },
   {
     label: "Catalogue",
     items: [
@@ -60,6 +70,7 @@ const navGroups: NavGroup[] = [
     label: "Stock",
     items: [
       { key: "stock", label: "Mouvements" },
+      { key: "stockSituation", label: "Situation de stock" },
       { key: "inventory", label: "Inventaire" },
       { key: "stockLocations", label: "Emplacements" },
     ],
@@ -75,7 +86,10 @@ const navGroups: NavGroup[] = [
   },
   {
     label: "Système",
-    items: [{ key: "audit", label: "Journal d'audit" }],
+    items: [
+      { key: "audit", label: "Journal d'audit" },
+      { key: "backups", label: "Sauvegardes" },
+    ],
   },
 ];
 
@@ -87,10 +101,10 @@ function findGroup(key: PageKey): string {
 }
 
 export default function App() {
-  const [current, setCurrent] = useState<PageKey>("articles");
+  const [current, setCurrent] = useState<PageKey>("dashboard");
   const navRef = useRef<HTMLElement | null>(null);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
-    const active = findGroup("articles");
+    const active = findGroup("dashboard");
     return Object.fromEntries(navGroups.map((group) => [group.label, group.label === active]));
   });
 
@@ -116,6 +130,9 @@ export default function App() {
   }
 
   function renderPage() {
+    if (current === "dashboard") {
+      return <DashboardPage key={current} />;
+    }
     if (current === "categories") {
       return (
         <CrudPage
@@ -174,6 +191,9 @@ export default function App() {
     if (current === "stock") {
       return <StockPage key={current} />;
     }
+    if (current === "stockSituation") {
+      return <StockSituationPage key={current} />;
+    }
     if (current === "inventory") {
       return <InventoryPage key={current} />;
     }
@@ -210,6 +230,9 @@ export default function App() {
     }
     if (current === "audit") {
       return <AuditPage key={current} />;
+    }
+    if (current === "backups") {
+      return <BackupPage key={current} />;
     }
     return (
       <CrudPage

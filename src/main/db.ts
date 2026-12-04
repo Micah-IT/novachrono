@@ -28,11 +28,23 @@ export function getDatabasePaths(): DatabasePaths {
 
 function createBackup(db: DatabaseSync, backupDir: string, label: string): string {
   mkdirSync(backupDir, { recursive: true });
-  const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const file = join(backupDir, `novachrono-${label}-${stamp}.db`);
   // VACUUM INTO produit une copie cohérente, WAL inclus.
   db.exec(`VACUUM INTO '${file.replace(/'/g, "''")}'`);
   return file;
+}
+
+/** Crée une sauvegarde cohérente de la base ouverte. */
+export function backupDatabase(label = "manuel"): string {
+  return createBackup(getDb(), getDatabasePaths().backupDir, label);
+}
+
+/** Ferme la connexion courante ; la prochaine opération la rouvrira. */
+export function closeDb(): void {
+  if (!database) return;
+  database.close();
+  database = null;
 }
 
 export function getDb(): DatabaseSync {

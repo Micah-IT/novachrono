@@ -460,6 +460,70 @@ export interface AuditApi {
   list(limit?: number): Promise<AuditLogEntry[]>;
 }
 
+export interface DashboardDocumentTotals {
+  total: number;
+  count: number;
+}
+
+export interface DashboardLowStock {
+  article_id: number;
+  article_name: string;
+  unit_name: string | null;
+  quantity_base: number;
+  min_stock: number;
+  missing: number;
+}
+
+export interface DashboardTopArticle {
+  article_id: number;
+  article_name: string;
+  unit_name: string | null;
+  quantity: number;
+  revenue: number;
+}
+
+export interface DashboardData {
+  today: string;
+  month_start: string;
+  sales_today: DashboardDocumentTotals;
+  sales_month: DashboardDocumentTotals;
+  purchases_today: DashboardDocumentTotals;
+  purchases_month: DashboardDocumentTotals;
+  receivables: DashboardDocumentTotals;
+  payables: DashboardDocumentTotals;
+  stock: {
+    value: number;
+    article_count: number;
+    low_stock_count: number;
+    out_of_stock_count: number;
+  };
+  low_stock: DashboardLowStock[];
+  top_articles: DashboardTopArticle[];
+  recent_activity: AuditLogEntry[];
+}
+
+export interface DashboardApi {
+  get(): Promise<DashboardData>;
+}
+
+export interface BackupEntry {
+  name: string;
+  size: number;
+  created_at: string;
+}
+
+export interface RestoreBackupResult {
+  restored: string;
+  safety_backup: string;
+}
+
+export interface BackupApi {
+  list(): Promise<BackupEntry[]>;
+  create(): Promise<BackupEntry>;
+  restore(name: string): Promise<RestoreBackupResult>;
+  openFolder(): Promise<void>;
+}
+
 export type NewStockLocation = Omit<StockLocation, "id">;
 
 export type NewCategory = Omit<Category, "id">;
@@ -491,4 +555,6 @@ export interface Api {
   trade: TradeApi;
   pdf: PdfApi;
   audit: AuditApi;
+  dashboard: DashboardApi;
+  backup: BackupApi;
 }

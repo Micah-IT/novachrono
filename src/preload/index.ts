@@ -4,10 +4,13 @@ import type {
   Article,
   ArticleConsumption,
   ArticlePackaging,
+  AuditLogEntry,
+  BackupEntry,
   Category,
   CreateInventorySessionInput,
   CreateTradeDocumentInput,
   CreateTradePaymentInput,
+  DashboardData,
   InventoryLineInput,
   InventoryLineView,
   InventorySession,
@@ -25,6 +28,7 @@ import type {
   Packaging,
   Partner,
   PdfResult,
+  RestoreBackupResult,
   ServiceRunInput,
   SetLotSalePriceInput,
   StockEntryInput,
@@ -134,8 +138,17 @@ const api: Api = {
       ipcRenderer.invoke("pdf:saveTrade", reference) as Promise<PdfResult>,
   },
   audit: {
-    list: (limit?: number) =>
-      ipcRenderer.invoke("audit:list", limit) as Promise<import("@shared/types").AuditLogEntry[]>,
+    list: (limit?: number) => ipcRenderer.invoke("audit:list", limit) as Promise<AuditLogEntry[]>,
+  },
+  dashboard: {
+    get: () => ipcRenderer.invoke("dashboard:get") as Promise<DashboardData>,
+  },
+  backup: {
+    list: () => ipcRenderer.invoke("backup:list") as Promise<BackupEntry[]>,
+    create: () => ipcRenderer.invoke("backup:create") as Promise<BackupEntry>,
+    restore: (name: string) =>
+      ipcRenderer.invoke("backup:restore", name) as Promise<RestoreBackupResult>,
+    openFolder: () => ipcRenderer.invoke("backup:openFolder") as Promise<void>,
   },
 };
 

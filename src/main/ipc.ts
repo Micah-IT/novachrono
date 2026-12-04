@@ -1,7 +1,11 @@
-import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from "electron";
+import { mkdirSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { PdfResult } from "../shared/types";
+import { createManualBackup, listBackups, restoreBackup } from "./backup";
+import { getDashboard } from "./dashboard";
+import { getDatabasePaths, getDb } from "./db";
 import { normalizeError } from "./errors";
 import { repository } from "./repository";
 
@@ -108,6 +112,18 @@ export function registerIpc(): void {
   );
 
   handle("audit:list", (_event, limit) => repository.audit.list(limit as number | undefined));
+
+  handle("dashboard:get", () => getDashboard(getDb()));
+
+  handle("backup:list", () => listBackups());
+  handle("backup:create", () => createManualBackup());
+  handle("backup:restore", (_event, name) => restoreBackup(name as string));
+  handle("backup:openFolder", async () => {
+    const dir = getDatabasePaths().backupDir;
+    mkdirSync(dir, { recursive: true });
+    const error = await shell.openPath(dir);
+    if (error) throw new Error(error);
+  });
 
   handle("pdf:saveTrade", async (event, reference): Promise<PdfResult> => {
     const win = BrowserWindow.fromWebContents(event.sender);
