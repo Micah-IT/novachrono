@@ -524,6 +524,83 @@ export interface BackupApi {
   openFolder(): Promise<void>;
 }
 
+export type CashDayStatus = "open" | "closed";
+export type CashMovementKind = "in" | "out";
+
+export interface CashDay {
+  id: number;
+  business_date: string;
+  status: CashDayStatus;
+  opening_amount: number;
+  opened_at: string;
+  opened_by: string;
+  closing_counted: number | null;
+  closing_theoretical: number | null;
+  difference: number | null;
+  closed_at: string | null;
+  closed_by: string | null;
+  note: string | null;
+  closing_note: string | null;
+}
+
+export interface CashMovement {
+  id: number;
+  day_id: number;
+  occurred_at: string;
+  kind: CashMovementKind;
+  amount: number;
+  reason: string;
+  note: string | null;
+  created_at: string;
+}
+
+export interface CashDaySummary {
+  sales_in: number;
+  purchases_out: number;
+  manual_in: number;
+  manual_out: number;
+  expected: number;
+}
+
+export interface CashDayView extends CashDay {
+  movement_count: number;
+  summary: CashDaySummary;
+}
+
+export interface CashDayDetail {
+  day: CashDayView;
+  movements: CashMovement[];
+}
+
+export interface OpenCashDayInput {
+  business_date?: string;
+  opening_amount: number;
+  note?: string | null;
+}
+
+export interface CloseCashDayInput {
+  closing_counted: number;
+  closing_note?: string | null;
+}
+
+export interface CreateCashMovementInput {
+  day_id: number;
+  kind: CashMovementKind;
+  amount: number;
+  reason: string;
+  note?: string | null;
+  occurred_at?: string | null;
+}
+
+export interface CashApi {
+  current(): Promise<CashDayView | null>;
+  list(limit?: number): Promise<CashDayView[]>;
+  get(id: number): Promise<CashDayDetail>;
+  open(data: OpenCashDayInput): Promise<CashDayView>;
+  close(id: number, data: CloseCashDayInput): Promise<CashDayView>;
+  addMovement(data: CreateCashMovementInput): Promise<CashMovement>;
+}
+
 export type NewStockLocation = Omit<StockLocation, "id">;
 
 export type NewCategory = Omit<Category, "id">;
@@ -557,4 +634,5 @@ export interface Api {
   audit: AuditApi;
   dashboard: DashboardApi;
   backup: BackupApi;
+  cash: CashApi;
 }

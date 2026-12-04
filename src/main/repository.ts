@@ -38,12 +38,25 @@ import {
 } from "./trade";
 import { listLotSalePrices, setLotSalePrice } from "./lot-prices";
 import { listAudit, writeAudit } from "./audit";
+import {
+  addCashMovement,
+  closeCashDay,
+  getCashDay,
+  getCurrentCashDay,
+  listCashDays,
+  openCashDay,
+} from "./cash";
 import type {
   Article,
   ArticleConsumption,
   ArticlePackaging,
   AuditLogEntry,
+  CashDayDetail,
+  CashDayView,
+  CashMovement,
   Category,
+  CloseCashDayInput,
+  CreateCashMovementInput,
   CreateInventorySessionInput,
   CreateTradeDocumentInput,
   CreateTradePaymentInput,
@@ -61,6 +74,7 @@ import type {
   NewPartner,
   NewStockLocation,
   NewUnit,
+  OpenCashDayInput,
   Packaging,
   Partner,
   ServiceRunInput,
@@ -1020,5 +1034,54 @@ export const repository = {
 
   audit: {
     list: (limit?: number): AuditLogEntry[] => listAudit(getDb(), limit),
+  },
+
+  cash: {
+    current: (): CashDayView | null => getCurrentCashDay(getDb()),
+    list: (limit?: number): CashDayView[] => listCashDays(getDb(), limit),
+    get: (id: number): CashDayDetail => getCashDay(getDb(), id),
+    open: (data: OpenCashDayInput): CashDayView =>
+      transaction(() => {
+        const day = openCashDay(getDb(), data);
+        recordAudit(
+          "open",
+          "cash_day",
+          day.id,
+          `Ouverture journée de caisse ${day.business_date}`,
+          data,
+          null,
+          day,
+        );
+        return day;
+      }),
+    close: (id: number, data: CloseCashDayInput): CashDayView =>
+      transaction(() => {
+        const before = getCashDay(getDb(), id).day;
+        const day = closeCashDay(getDb(), id, data);
+        recordAudit(
+          "close",
+          "cash_day",
+          id,
+          `Clôture journée de caisse ${day.business_date}`,
+          data,
+          before,
+          day,
+        );
+        return day;
+      }),
+    addMovement: (data: CreateCashMovementInput): CashMovement =>
+      transaction(() => {
+        const movement = addCashMovement(getDb(), data);
+        recordAudit(
+          "cash_movement",
+          "cash_movement",
+          movement.id,
+          `Mouvement de caisse ${movement.kind === "in" ? "entrée" : "sortie"} ${movement.amount}`,
+          data,
+          null,
+          movement,
+        );
+        return movement;
+      }),
   },
 };

@@ -225,6 +225,37 @@ CREATE INDEX IF NOT EXISTS idx_trade_lines_document ON trade_lines(document_id);
 CREATE INDEX IF NOT EXISTS idx_trade_lines_article ON trade_lines(article_id);
 CREATE INDEX IF NOT EXISTS idx_trade_payments_document ON trade_payments(document_id);
 
+CREATE TABLE IF NOT EXISTS cash_days (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  business_date TEXT NOT NULL UNIQUE,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed')),
+  opening_amount REAL NOT NULL DEFAULT 0 CHECK (opening_amount >= 0),
+  opened_at TEXT NOT NULL DEFAULT (datetime('now')),
+  opened_by TEXT NOT NULL DEFAULT 'local',
+  closing_counted REAL CHECK (closing_counted IS NULL OR closing_counted >= 0),
+  closing_theoretical REAL,
+  difference REAL,
+  closed_at TEXT,
+  closed_by TEXT,
+  note TEXT,
+  closing_note TEXT
+);
+
+CREATE TABLE IF NOT EXISTS cash_movements (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  day_id INTEGER NOT NULL REFERENCES cash_days(id) ON DELETE CASCADE,
+  occurred_at TEXT NOT NULL DEFAULT (datetime('now')),
+  kind TEXT NOT NULL CHECK (kind IN ('in', 'out')),
+  amount REAL NOT NULL CHECK (amount > 0),
+  reason TEXT NOT NULL,
+  note TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_cash_days_status ON cash_days(status);
+CREATE INDEX IF NOT EXISTS idx_cash_days_date ON cash_days(business_date);
+CREATE INDEX IF NOT EXISTS idx_cash_movements_day ON cash_movements(day_id);
+
 -- Journal d'audit applicatif : mutations métier importantes, acteur local,
 -- résumé lisible et détails JSON bruts.
 CREATE TABLE IF NOT EXISTS audit_log (

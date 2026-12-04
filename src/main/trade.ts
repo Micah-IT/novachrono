@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import { requireOpenCashDay } from "./cash.ts";
 import type {
   CreateTradeDocumentInput,
   CreateTradePaymentInput,
@@ -355,6 +356,7 @@ export function createTradeDocument(
   input: CreateTradeDocumentInput,
 ): TradeDocument {
   return withSavepoint(db, () => {
+    requireOpenCashDay(db);
     if (input.kind !== "purchase" && input.kind !== "sale")
       throw new Error("Type de document invalide.");
     assertPartnerKind(db, input.partner_id ?? null, input.kind);
@@ -570,6 +572,7 @@ export function listTradePayments(db: DatabaseSync, documentId: number): TradePa
 
 export function addTradePayment(db: DatabaseSync, input: CreateTradePaymentInput): TradePayment {
   return withSavepoint(db, () => {
+    requireOpenCashDay(db);
     const doc = getDocument(db, input.document_id);
     if (doc.status === "cancelled") {
       throw new Error("Impossible d'ajouter un paiement à un document annulé.");

@@ -125,6 +125,13 @@ export function registerIpc(): void {
     if (error) throw new Error(error);
   });
 
+  handle("cash:current", () => repository.cash.current());
+  handle("cash:list", (_event, limit) => repository.cash.list(limit as number | undefined));
+  handle("cash:get", (_event, id) => repository.cash.get(id as number));
+  handle("cash:open", (_event, data) => repository.cash.open(data as never));
+  handle("cash:close", (_event, id, data) => repository.cash.close(id as number, data as never));
+  handle("cash:addMovement", (_event, data) => repository.cash.addMovement(data as never));
+
   handle("pdf:saveTrade", async (event, reference): Promise<PdfResult> => {
     const win = BrowserWindow.fromWebContents(event.sender);
     const options = {

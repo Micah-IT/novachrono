@@ -1712,3 +1712,70 @@ td.num.bad {
     grid-template-columns: 1fr;
   }
 }
+
+.cash-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 16px;
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.form-field > span {
+  font-size: 12px;
+  font-weight: 700;
+  color: #4b5563;
+}
+
+.form-field input,
+.form-field select {
+  height: 38px;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  padding: 0 12px;
+  background: #ffffff;
+  outline: none;
+}
+
+.form-field input:focus,
+.form-field select:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.form-field input[readonly] {
+  background: #f9fafb;
+  color: #374151;
+}
+
+.cash-form-wide {
+  grid-column: span 2;
+}
+
+.cash-form-actions {
+  grid-column: span 2;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.input-warning {
+  color: #b45309 !important;
+  font-weight: 700;
+}
+
+@media (max-width: 720px) {
+  .cash-form {
+    grid-template-columns: 1fr;
+  }
+  .cash-form-wide,
+  .cash-form-actions {
+    grid-column: span 1;
+  }
+}

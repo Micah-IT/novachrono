@@ -14,6 +14,7 @@ import {
 import { CrudPage } from "./components/CrudPage";
 import AuditPage from "./components/AuditPage";
 import BackupPage from "./components/BackupPage";
+import CashPage from "./components/CashPage";
 import DashboardPage from "./components/DashboardPage";
 import InventoryPage from "./components/InventoryPage";
 import LotPricesPage from "./components/LotPricesPage";
@@ -23,6 +24,7 @@ import TradePage from "./components/TradePage";
 
 type PageKey =
   | "dashboard"
+  | "cash"
   | "articles"
   | "categories"
   | "units"
@@ -48,7 +50,10 @@ interface NavGroup {
 const navGroups: NavGroup[] = [
   {
     label: "Accueil",
-    items: [{ key: "dashboard", label: "Tableau de bord" }],
+    items: [
+      { key: "dashboard", label: "Tableau de bord" },
+      { key: "cash", label: "Caisse / Journée" },
+    ],
   },
   {
     label: "Commerce",
@@ -132,6 +137,9 @@ export default function App() {
   function renderPage() {
     if (current === "dashboard") {
       return <DashboardPage key={current} />;
+    }
+    if (current === "cash") {
+      return <CashPage key={current} />;
     }
     if (current === "categories") {
       return (

@@ -18,10 +18,17 @@ const SCHEMA = readFileSync(new URL("../src/main/schema.ts", import.meta.url), "
 )?.[1];
 if (!SCHEMA) throw new Error("SCHEMA introuvable dans schema.ts");
 
+function openDay(db, businessDate = "2026-12-04") {
+  db.prepare(
+    "INSERT INTO cash_days (business_date, status, opening_amount) VALUES (?, 'open', 0)",
+  ).run(businessDate);
+}
+
 function createDb() {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON");
   db.exec(SCHEMA);
+  openDay(db);
 
   db.prepare("INSERT INTO units (code, name) VALUES ('u', 'unité')").run();
   db.prepare(

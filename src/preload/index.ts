@@ -6,7 +6,12 @@ import type {
   ArticlePackaging,
   AuditLogEntry,
   BackupEntry,
+  CashDayDetail,
+  CashDayView,
+  CashMovement,
   Category,
+  CloseCashDayInput,
+  CreateCashMovementInput,
   CreateInventorySessionInput,
   CreateTradeDocumentInput,
   CreateTradePaymentInput,
@@ -25,6 +30,7 @@ import type {
   NewPartner,
   NewStockLocation,
   NewUnit,
+  OpenCashDayInput,
   Packaging,
   Partner,
   PdfResult,
@@ -149,6 +155,16 @@ const api: Api = {
     restore: (name: string) =>
       ipcRenderer.invoke("backup:restore", name) as Promise<RestoreBackupResult>,
     openFolder: () => ipcRenderer.invoke("backup:openFolder") as Promise<void>,
+  },
+  cash: {
+    current: () => ipcRenderer.invoke("cash:current") as Promise<CashDayView | null>,
+    list: (limit?: number) => ipcRenderer.invoke("cash:list", limit) as Promise<CashDayView[]>,
+    get: (id: number) => ipcRenderer.invoke("cash:get", id) as Promise<CashDayDetail>,
+    open: (data: OpenCashDayInput) => ipcRenderer.invoke("cash:open", data) as Promise<CashDayView>,
+    close: (id: number, data: CloseCashDayInput) =>
+      ipcRenderer.invoke("cash:close", id, data) as Promise<CashDayView>,
+    addMovement: (data: CreateCashMovementInput) =>
+      ipcRenderer.invoke("cash:addMovement", data) as Promise<CashMovement>,
   },
 };
 
