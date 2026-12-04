@@ -51,44 +51,44 @@ const navGroups: NavGroup[] = [
     items: [{ key: "dashboard", label: "Tableau de bord" }],
   },
   {
-    label: "Catalogue",
+    label: "Commerce",
     items: [
-      { key: "articles", label: "Articles" },
-      { key: "categories", label: "Catégories" },
-      { key: "units", label: "Unités" },
-      { key: "articleConsumptions", label: "Consommations" },
-    ],
-  },
-  {
-    label: "Conditionnement",
-    items: [
-      { key: "packaging", label: "Types" },
-      { key: "articlePackaging", label: "Imbriqué" },
+      { key: "sales", label: "Ventes" },
+      { key: "purchases", label: "Achats" },
+      { key: "partners", label: "Tiers" },
+      { key: "lotPrices", label: "Prix des lots" },
     ],
   },
   {
     label: "Stock",
     items: [
-      { key: "stock", label: "Mouvements" },
       { key: "stockSituation", label: "Situation de stock" },
+      { key: "stock", label: "Mouvements" },
       { key: "inventory", label: "Inventaire" },
-      { key: "stockLocations", label: "Emplacements" },
     ],
   },
   {
-    label: "Commerce",
+    label: "Catalogue",
     items: [
-      { key: "purchases", label: "Achats" },
-      { key: "sales", label: "Ventes" },
-      { key: "lotPrices", label: "Prix des lots" },
-      { key: "partners", label: "Tiers" },
+      { key: "articles", label: "Articles" },
+      { key: "articlePackaging", label: "Conditionnements" },
+      { key: "articleConsumptions", label: "Consommations" },
+    ],
+  },
+  {
+    label: "Références",
+    items: [
+      { key: "categories", label: "Catégories" },
+      { key: "units", label: "Unités" },
+      { key: "packaging", label: "Types de conditionnement" },
+      { key: "stockLocations", label: "Emplacements" },
     ],
   },
   {
     label: "Système",
     items: [
-      { key: "audit", label: "Journal d'audit" },
       { key: "backups", label: "Sauvegardes" },
+      { key: "audit", label: "Journal d'audit" },
     ],
   },
 ];
