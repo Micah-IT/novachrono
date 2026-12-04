@@ -73,6 +73,7 @@ test("ancienne base : données conservées, kind migré vers stockable", () => {
       "trade-line-reference",
       "trade-contact-and-optional-client",
       "trade-payments",
+      "trade-movement-dates",
     ]);
     assert.equal(backupLabel, "pre-migration");
 
@@ -100,7 +101,7 @@ test("base déjà migrée : aucune perte, versions enregistrées une fois", () =
     );
 
     const first = migrate(db, { schema: SCHEMA, backup: () => "backup.db" });
-    assert.equal(first.applied.length, 10);
+    assert.equal(first.applied.length, 11);
     const row = db.prepare("SELECT * FROM articles WHERE name = 'Couverture'").get();
     assert.equal(row.stockable, 1);
     assert.equal(row.unit_price, 100);
@@ -114,9 +115,9 @@ test("base déjà migrée : aucune perte, versions enregistrées une fois", () =
 test("base neuve : contraintes de consommation actives", () => {
   withDb((db) => {
     const first = migrate(db, { schema: SCHEMA });
-    assert.equal(first.applied.length, 10);
+    assert.equal(first.applied.length, 11);
     assert.equal(first.backupPath, null);
-    assert.equal(count(db, "schema_migrations"), 10);
+    assert.equal(count(db, "schema_migrations"), 11);
     assert.equal(columns(db, "articles").has("kind"), false);
     assert.equal(columns(db, "article_consumptions").has("consumed_packaging_id"), true);
     assert.equal(columns(db, "stock_movements").has("service_quantity"), true);
@@ -199,6 +200,7 @@ test("migration 3 : conditionnement ajouté sur une base existante", () => {
       "trade-line-reference",
       "trade-contact-and-optional-client",
       "trade-payments",
+      "trade-movement-dates",
     ]);
     assert.equal(columns(db, "article_consumptions").has("consumed_packaging_id"), true);
     assert.equal(columns(db, "stock_layers").has("remaining_base"), true);
@@ -331,10 +333,42 @@ test("migration 5 : référence des lots ajoutée sur une base v4", () => {
 
     const result = migrate(db, { schema: SCHEMA });
 
-    assert.deepEqual(result.applied, ["stock-lots", "inventory-sessions", "trade-documents", "trade-line-reference", "trade-contact-and-optional-client", "trade-payments"]);
+    assert.deepEqual(result.applied, ["stock-lots", "inventory-sessions", "trade-documents", "trade-line-reference", "trade-contact-and-optional-client", "trade-payments", "trade-movement-dates"]);
     assert.equal(columns(db, "stock_movements").has("reference_locked"), true);
     assert.equal(columns(db, "stock_layers").has("reference"), true);
     const layer = db.prepare("SELECT reference FROM stock_layers WHERE id = 1").get();
     assert.equal(layer.reference, "F-001");
+  });
+});
+
+test("migration 11 : mouvement d'achat futur recalé sur la validation", () => {
+  withDb((db) => {
+    db.exec(SCHEMA);
+    db.exec("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL DEFAULT (datetime('now')))");
+    for (let version = 1; version <= 10; version += 1) {
+      db.prepare("INSERT INTO schema_migrations (version, name) VALUES (?, ?)").run(
+        version,
+        `migration-${version}`,
+      );
+    }
+
+    db.prepare("INSERT INTO stock_locations (name) VALUES ('Magasin')").run();
+    db.prepare("INSERT INTO articles (name, stockable) VALUES ('Papier', 1)").run();
+    db.prepare("INSERT INTO partners (kind, name) VALUES ('supplier', 'Fournisseur')").run();
+    db.prepare(
+      `INSERT INTO trade_documents
+         (reference, kind, partner_id, location_id, status, date, validated_at)
+       VALUES ('ACH-2026-0001', 'purchase', 1, 1, 'validated', '2026-12-04', '2026-12-04 03:00:00')`,
+    ).run();
+    db.prepare(
+      `INSERT INTO stock_movements (kind, article_id, location_id, quantity_base, note, occurred_at)
+       VALUES ('in', 1, 1, 10, 'Achat ACH-2026-0001', '2999-01-01 00:00:00')`,
+    ).run();
+
+    const result = migrate(db, { schema: SCHEMA });
+
+    assert.deepEqual(result.applied, ["trade-movement-dates"]);
+    const movement = db.prepare("SELECT occurred_at FROM stock_movements WHERE id = 1").get();
+    assert.equal(movement.occurred_at, "2026-12-04 03:00:00");
   });
 });

@@ -239,6 +239,38 @@ const migrations: Migration[] = [
       db.exec(schema);
     },
   },
+  {
+    version: 11,
+    name: "trade-movement-dates",
+    up: (db) => {
+      // Les mouvements d'achat/vente étaient datés à 23:59:59, ce qui pouvait
+      // les placer dans le futur. On recale ceux qui sont encore à venir sur
+      // l'heure réelle de validation du document.
+      db.exec(`
+        UPDATE stock_movements
+        SET occurred_at = (
+          SELECT td.validated_at
+          FROM trade_documents td
+          WHERE td.status = 'validated'
+            AND td.validated_at IS NOT NULL
+            AND stock_movements.note = (
+              CASE td.kind WHEN 'purchase' THEN 'Achat ' ELSE 'Vente ' END
+            ) || td.reference
+        )
+        WHERE occurred_at > datetime('now')
+          AND (note LIKE 'Achat %' OR note LIKE 'Vente %')
+          AND EXISTS (
+            SELECT 1
+            FROM trade_documents td
+            WHERE td.status = 'validated'
+              AND td.validated_at IS NOT NULL
+              AND stock_movements.note = (
+                CASE td.kind WHEN 'purchase' THEN 'Achat ' ELSE 'Vente ' END
+              ) || td.reference
+          )
+      `);
+    },
+  },
 ];
 
 export function migrate(db: DatabaseSync, options: MigrateOptions): MigrateResult {

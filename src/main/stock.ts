@@ -132,7 +132,7 @@ function insertMovement(db: DatabaseSync, input: MovementInput): StockMovement {
       ) VALUES (COALESCE(?, datetime('now')), ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     )
     .run(
-      normalizeOccurredAt(input.occurred_at),
+      input.occurred_at ?? null,
       input.kind,
       input.article_id,
       input.location_id,

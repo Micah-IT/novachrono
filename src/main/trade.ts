@@ -272,7 +272,14 @@ export function validateTradeDocument(db: DatabaseSync, id: number): TradeDocume
     if (!lines.length) throw new Error("Le document ne contient aucune ligne.");
 
     const groupNote = `${doc.kind === "purchase" ? "Achat" : "Vente"} ${doc.reference}`;
-    const occurredAt = `${doc.date}T23:59:59`;
+    // La date du document peut être passée ; on garde alors la fin de ce jour.
+    // Si elle est aujourd'hui ou future, on prend l'heure réelle de validation
+    // pour ne jamais créer un mouvement daté dans le futur.
+    const endOfDocumentDay = new Date(`${doc.date}T23:59:59`);
+    const occurredAt =
+      endOfDocumentDay.getTime() > Date.now()
+        ? new Date().toISOString()
+        : endOfDocumentDay.toISOString();
     for (const line of lines) {
       if (doc.kind === "purchase") {
         receiveStock(db, {
