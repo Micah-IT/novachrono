@@ -296,7 +296,7 @@ export function planFifoBatch(
       if (lot) lot.push(layer);
       else lots.set(layer.reference, [layer]);
     }
-    const orderedLots = [...lots.entries()].sort(
+    const orderedLots = [...lots.entries()].toSorted(
       (a, b) => (lotOrder.get(a[0]) ?? 0) - (lotOrder.get(b[0]) ?? 0),
     );
 
@@ -760,7 +760,7 @@ function rebuildOrRefuse(db: DatabaseSync): void {
     rebuildStockState(db);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    throw new Error(`Modification refusée : ${message}`);
+    throw new Error(`Modification refusée : ${message}`, { cause: error });
   }
 }
 

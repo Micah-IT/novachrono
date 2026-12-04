@@ -235,7 +235,9 @@ CREATE TABLE IF NOT EXISTS audit_log (
   entity TEXT NOT NULL,
   entity_id TEXT,
   summary TEXT NOT NULL,
-  details TEXT
+  details TEXT,
+  before_data TEXT,
+  after_data TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_audit_log_occurred ON audit_log(occurred_at);

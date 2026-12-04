@@ -115,7 +115,7 @@ export default function LotPricesPage() {
         });
       }
     }
-    return [...byLot.values()].sort((a, b) => {
+    return [...byLot.values()].toSorted((a, b) => {
       const name = a.article_name.localeCompare(b.article_name, "fr");
       if (name !== 0) return name;
       return (a.reference ?? "").localeCompare(b.reference ?? "", "fr");
@@ -146,7 +146,7 @@ export default function LotPricesPage() {
     if (!article) return;
     const articlePackagings = packagings
       .filter((packaging) => packaging.article_id === row.article_id)
-      .sort((a, b) => a.name.localeCompare(b.name, "fr"));
+      .toSorted((a, b) => a.name.localeCompare(b.name, "fr"));
     const explicit = new Map<number, number>();
     for (const price of pricesByLot.get(row.key) ?? []) {
       explicit.set(price.packaging_id ?? 0, price.unit_price);

@@ -139,7 +139,7 @@ export function CrudPage<T extends { id: number }, C>({
     };
     const direction = sort.direction === "asc" ? 1 : -1;
 
-    return [...filtered].sort((a, b) => {
+    return [...filtered].toSorted((a, b) => {
       const valueA = valueOf(a);
       const valueB = valueOf(b);
       const comparison = compareValues(valueA, valueB);

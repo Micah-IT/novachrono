@@ -106,7 +106,7 @@ export default function App() {
   }, []);
 
   function toggleGroup(label: string) {
-    setOpenGroups((current) => ({ ...current, [label]: !current[label] }));
+    setOpenGroups((groups) => ({ ...groups, [label]: !groups[label] }));
   }
 
   function navigate(key: PageKey) {

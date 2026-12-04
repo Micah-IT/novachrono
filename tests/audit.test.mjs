@@ -24,6 +24,8 @@ test("le journal d'audit conserve acteur, action, entité et détails", () => {
     entity_id: 12,
     summary: "Création article #12",
     details: { name: "Papier", stockable: true },
+    before: null,
+    after: { name: "Papier", stockable: true },
   });
 
   const [entry] = listAudit(db);
@@ -33,6 +35,8 @@ test("le journal d'audit conserve acteur, action, entité et détails", () => {
   assert.equal(entry.entity_id, "12");
   assert.equal(entry.summary, "Création article #12");
   assert.deepEqual(JSON.parse(entry.details), { name: "Papier", stockable: true });
+  assert.equal(entry.before_data, null);
+  assert.deepEqual(JSON.parse(entry.after_data), { name: "Papier", stockable: true });
   assert.ok(entry.occurred_at);
   db.close();
 });

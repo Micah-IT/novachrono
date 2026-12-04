@@ -16,7 +16,7 @@ function toEntityId(value: number | string | null | undefined): string | null {
 }
 
 function serializeDetails(details: unknown): string | null {
-  if (details === undefined) return null;
+  if (details === undefined || details === null) return null;
   try {
     return JSON.stringify(details);
   } catch {
@@ -26,8 +26,8 @@ function serializeDetails(details: unknown): string | null {
 
 export function writeAudit(db: DatabaseSync, input: AuditLogInput): void {
   db.prepare(
-    `INSERT INTO audit_log (actor, action, entity, entity_id, summary, details)
-     VALUES (?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO audit_log (actor, action, entity, entity_id, summary, details, before_data, after_data)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     input.actor?.trim() || "local",
     input.action,
@@ -35,6 +35,8 @@ export function writeAudit(db: DatabaseSync, input: AuditLogInput): void {
     toEntityId(input.entity_id),
     input.summary,
     serializeDetails(input.details),
+    serializeDetails(input.before),
+    serializeDetails(input.after),
   );
 }
 

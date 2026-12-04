@@ -219,7 +219,7 @@ function expandSaleLines(
     }
 
     // Réserver d'abord les lots explicitement choisis.
-    const ordered = [...indices].sort((a, b) => {
+    const ordered = [...indices].toSorted((a, b) => {
       const left = lines[a].reference_locked === 1 ? 0 : 1;
       const right = lines[b].reference_locked === 1 ? 0 : 1;
       return left - right || a - b;

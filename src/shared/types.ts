@@ -441,6 +441,8 @@ export interface AuditLogEntry {
   entity_id: string | null;
   summary: string;
   details: string | null;
+  before_data: string | null;
+  after_data: string | null;
 }
 
 export interface AuditLogInput {
@@ -450,6 +452,8 @@ export interface AuditLogInput {
   entity_id?: number | string | null;
   summary: string;
   details?: unknown;
+  before?: unknown;
+  after?: unknown;
 }
 
 export interface AuditApi {

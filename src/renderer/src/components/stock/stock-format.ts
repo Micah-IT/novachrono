@@ -15,6 +15,10 @@ const dateFormatter = new Intl.DateTimeFormat("fr-FR", {
   timeStyle: "short",
 });
 
+function pad(part: number): string {
+  return String(part).padStart(2, "0");
+}
+
 export function formatQuantity(value: number): string {
   return quantityFormatter.format(Number(value) || 0);
 }
@@ -36,7 +40,6 @@ export function toDateInputValue(value: string | Date): string {
       ? value
       : new Date(value.includes("T") ? value : `${value.replace(" ", "T")}Z`);
   if (Number.isNaN(date.getTime())) return "";
-  const pad = (part: number) => String(part).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
     date.getHours(),
   )}:${pad(date.getMinutes())}`;

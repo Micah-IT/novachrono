@@ -317,11 +317,30 @@ const migrations: Migration[] = [
           entity TEXT NOT NULL,
           entity_id TEXT,
           summary TEXT NOT NULL,
-          details TEXT
+          details TEXT,
+          before_data TEXT,
+          after_data TEXT
         );
         CREATE INDEX IF NOT EXISTS idx_audit_log_occurred ON audit_log(occurred_at);
         CREATE INDEX IF NOT EXISTS idx_audit_log_entity ON audit_log(entity, entity_id);
       `);
+    },
+  },
+  {
+    version: 15,
+    name: "audit-before-after",
+    up: (db) => {
+      const columns = new Set(
+        (db.prepare("PRAGMA table_info(audit_log)").all() as { name: string }[]).map(
+          (column) => column.name,
+        ),
+      );
+      if (!columns.has("before_data")) {
+        db.exec("ALTER TABLE audit_log ADD COLUMN before_data TEXT");
+      }
+      if (!columns.has("after_data")) {
+        db.exec("ALTER TABLE audit_log ADD COLUMN after_data TEXT");
+      }
     },
   },
 ];
