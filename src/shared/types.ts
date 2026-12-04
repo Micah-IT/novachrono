@@ -121,6 +121,34 @@ export interface StockLotDetail extends StockLot {
   opened_at: string;
 }
 
+/** Prix de vente explicite d'un lot pour un conditionnement (null = base). */
+export interface LotSalePrice {
+  id: number;
+  article_id: number;
+  reference: string | null;
+  packaging_id: number | null;
+  unit_price: number;
+  updated_at: string;
+}
+
+export interface LotSalePriceView extends LotSalePrice {
+  article_name: string;
+  packaging_name: string | null;
+}
+
+export interface SetLotSalePriceInput {
+  article_id: number;
+  reference: string | null;
+  packaging_id: number | null;
+  unit_price: number;
+}
+
+export interface LotPriceApi {
+  list(): Promise<LotSalePriceView[]>;
+  /** Upsert ; unit_price = 0 supprime le prix explicite (retour au catalogue). */
+  set(data: SetLotSalePriceInput): Promise<LotSalePrice | null>;
+}
+
 /** Ligne de transfert : quantité en unité de base d'un lot donné. */
 export interface StockLotLine {
   reference: string | null;
@@ -352,6 +380,8 @@ export interface CreateTradeDocumentInput {
   /** Encaissement immédiat enregistré en même temps que la vente. */
   payment?: {
     amount: number;
+    /** true = encaisser le total recalculé du document (après découpage FIFO). */
+    full?: boolean;
     paid_at?: string;
     note?: string | null;
   } | null;
@@ -432,6 +462,7 @@ export interface Api {
   stockLocations: Resource<StockLocation, NewStockLocation>;
   partners: Resource<Partner, NewPartner>;
   stock: StockApi;
+  lotPrices: LotPriceApi;
   inventory: InventoryApi;
   trade: TradeApi;
   pdf: PdfApi;

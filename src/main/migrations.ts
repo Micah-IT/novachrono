@@ -282,6 +282,26 @@ const migrations: Migration[] = [
       );
     },
   },
+  {
+    version: 13,
+    name: "lot-sale-prices",
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS lot_sale_prices (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          article_id INTEGER NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
+          reference TEXT,
+          packaging_id INTEGER REFERENCES article_packaging(id) ON DELETE CASCADE,
+          unit_price REAL NOT NULL DEFAULT 0 CHECK (unit_price >= 0),
+          updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_lot_sale_prices_unique
+          ON lot_sale_prices(article_id, COALESCE(reference, ''), COALESCE(packaging_id, 0));
+        CREATE INDEX IF NOT EXISTS idx_lot_sale_prices_article
+          ON lot_sale_prices(article_id, reference);
+      `);
+    },
+  },
 ];
 
 export function migrate(db: DatabaseSync, options: MigrateOptions): MigrateResult {

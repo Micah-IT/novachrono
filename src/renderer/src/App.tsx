@@ -13,6 +13,7 @@ import {
 } from "./catalog/fields";
 import { CrudPage } from "./components/CrudPage";
 import InventoryPage from "./components/InventoryPage";
+import LotPricesPage from "./components/LotPricesPage";
 import StockPage from "./components/StockPage";
 import TradePage from "./components/TradePage";
 
@@ -28,6 +29,7 @@ type PageKey =
   | "inventory"
   | "purchases"
   | "sales"
+  | "lotPrices"
   | "partners";
 
 interface NavGroup {
@@ -65,6 +67,7 @@ const navGroups: NavGroup[] = [
     items: [
       { key: "purchases", label: "Achats" },
       { key: "sales", label: "Ventes" },
+      { key: "lotPrices", label: "Prix des lots" },
       { key: "partners", label: "Tiers" },
     ],
   },
@@ -136,6 +139,9 @@ export default function App() {
     }
     if (current === "sales") {
       return <TradePage key={current} kind="sale" />;
+    }
+    if (current === "lotPrices") {
+      return <LotPricesPage key={current} />;
     }
     return <CrudPage key={current} title="Catalogue" subtitle="Articles, prix de vente, seuil de stock et catégorie" resource={api.articles} fields={articleFields} />;
   }

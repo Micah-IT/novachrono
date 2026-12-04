@@ -4,6 +4,7 @@ import { CheckCircle2, ChevronLeft, ChevronRight, FileDown, Pencil, Plus, Trash2
 import type {
   Article,
   ArticlePackaging,
+  LotSalePriceView,
   Partner,
   StockLocation,
   StockLot,
@@ -96,6 +97,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
   const [pdfData, setPdfData] = useState<{ document: TradeDocumentView; lines: TradeLineView[] } | null>(null);
 
   const [lots, setLots] = useState<StockLot[]>([]);
+  const [lotPrices, setLotPrices] = useState<LotSalePriceView[]>([]);
   const [refsByArticle, setRefsByArticle] = useState<Record<number, string[]>>({});
 
   const [docSearch, setDocSearch] = useState("");
@@ -109,14 +111,15 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
   const [linePageSize, setLinePageSize] = useState(10);
 
   const load = useCallback(async () => {
-    const [d, p, l, a, pk] = await Promise.all([
+    const [d, p, l, a, pk, lp] = await Promise.all([
       api.trade.documents(kind),
       api.partners.list(),
       api.stockLocations.list(),
       api.articles.list(),
       api.articlePackaging.list(),
+      api.lotPrices.list(),
     ]);
-    setDocs(d); setPartners(p); setLocations(l); setArticles(a); setPackagings(pk);
+    setDocs(d); setPartners(p); setLocations(l); setArticles(a); setPackagings(pk); setLotPrices(lp);
   }, [kind]);
 
   const loadDetail = useCallback(async (id: number) => {
@@ -274,6 +277,24 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
     return String(Math.round(price * 100) / 100);
   }
 
+  /** Prix explicite du lot pour ce conditionnement, ou null (catalogue). */
+  function lotPriceFor(articleId: number, reference: string | null, packagingId: number): number | null {
+    const row = lotPrices.find((price) =>
+      price.article_id === articleId &&
+      (price.reference ?? "") === (reference ?? "") &&
+      (price.packaging_id ?? 0) === (packagingId || 0),
+    );
+    return row && row.unit_price > 0 ? row.unit_price : null;
+  }
+
+  function priceForSelection(articleId: number, reference: string | null, lotLocked: boolean, packagingId: number): string {
+    if (lotLocked) {
+      const explicit = lotPriceFor(articleId, reference, packagingId);
+      if (explicit !== null) return String(explicit);
+    }
+    return salePriceFor(articleId, packagingId);
+  }
+
   function updateLine(index: number, patch: Partial<DraftLine>) {
     setLines((current) => current.map((line, i) => {
       if (i !== index) return line;
@@ -285,8 +306,13 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
         // En vente, le prix du catalogue suit l'article et le conditionnement.
         // Le coût des lots, lui, ne sert qu'à valoriser le stock.
         if (!isPurchase) next.unit_price = salePriceFor(Number(patch.article_id), 0);
-      } else if (!isPurchase && patch.packaging_id !== undefined) {
-        next.unit_price = salePriceFor(Number(next.article_id), Number(patch.packaging_id));
+      } else if (!isPurchase && (patch.packaging_id !== undefined || patch.reference !== undefined || patch.lot_locked !== undefined)) {
+        next.unit_price = priceForSelection(
+          Number(next.article_id),
+          next.reference.trim() || null,
+          next.lot_locked,
+          Number(next.packaging_id),
+        );
       }
       return next;
     }));
@@ -315,21 +341,32 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
           note: line.note.trim() || null,
         };
       });
-      let payment: { amount: number; paid_at?: string; note?: string | null } | undefined;
+      let payment: { amount: number; full?: boolean; paid_at?: string; note?: string | null } | undefined;
       if (!isPurchase && !editing && payNow) {
-        const amount = Number(payNowAmount.replace(",", "."));
+        const raw = payNowAmount.trim();
         const total = payloadLines.reduce((sum, line) => sum + line.quantity * line.unit_price, 0);
-        if (!Number.isFinite(amount) || amount <= 0) {
-          throw new Error("Le montant encaissé doit être supérieur à 0.");
+        if (raw === "") {
+          // Le total exact n'est connu qu'après le découpage FIFO côté serveur.
+          payment = {
+            amount: 0,
+            full: true,
+            paid_at: payNowDate || date,
+            note: payNowNote.trim() || null,
+          };
+        } else {
+          const amount = Number(raw.replace(",", "."));
+          if (!Number.isFinite(amount) || amount <= 0) {
+            throw new Error("Le montant encaissé doit être supérieur à 0.");
+          }
+          if (amount > total + 0.0001) {
+            throw new Error("Le montant encaissé dépasse le total de la vente.");
+          }
+          payment = {
+            amount,
+            paid_at: payNowDate || date,
+            note: payNowNote.trim() || null,
+          };
         }
-        if (amount > total + 0.0001) {
-          throw new Error("Le montant encaissé dépasse le total de la vente.");
-        }
-        payment = {
-          amount,
-          paid_at: payNowDate || date,
-          note: payNowNote.trim() || null,
-        };
       }
       const payload = {
         kind,
@@ -673,7 +710,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                   );
                 })}
                 <button type="button" className="secondary with-icon" onClick={() => setLines((c) => [...c, emptyLine()])}><Plus size={16} /> Ajouter une ligne</button>
-                <div className="form-hint">Total : <strong>{fmtMoney(draftTotal)}</strong>{!isPurchase && " · Le prix de vente vient du catalogue ; sans lot choisi, la sortie suit le FIFO."}</div>
+                <div className="form-hint">Total estimé : <strong>{fmtMoney(draftTotal)}</strong>{!isPurchase && " · Le prix vient du lot choisi (sinon du catalogue) ; une sortie FIFO traversant plusieurs lots est découpée par lot et par prix."}</div>
               </div>
 
               {!isPurchase && !editing && draftTotal > 0 && (
@@ -686,7 +723,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                         const checked = e.target.checked;
                         setPayNow(checked);
                         if (checked) {
-                          setPayNowAmount(draftTotal > 0 ? String(Math.round(draftTotal * 100) / 100) : "");
+                          setPayNowAmount("");
                           setPayNowDate(date);
                         }
                       }}
@@ -696,11 +733,11 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                   {payNow && (
                     <div className="payment-form-grid">
                       <label><span>Date du paiement</span><input type="date" value={payNowDate} onChange={(e) => setPayNowDate(e.target.value)} /></label>
-                      <label><span>Montant encaissé (Ar)</span><input type="number" min="0" step="any" value={payNowAmount} placeholder={String(Math.round(draftTotal * 100) / 100)} onChange={(e) => setPayNowAmount(e.target.value)} /></label>
+                      <label><span>Montant encaissé (Ar)</span><input type="number" min="0" step="any" value={payNowAmount} placeholder={draftTotal > 0 ? String(Math.round(draftTotal * 100) / 100) : "Total exact"} onChange={(e) => setPayNowAmount(e.target.value)} /></label>
                       <label className="payment-note"><span>Note</span><input type="text" value={payNowNote} placeholder="Espèces, virement, chèque..." onChange={(e) => setPayNowNote(e.target.value)} /></label>
                     </div>
                   )}
-                  {payNow && <div className="form-hint">Reste à payer : <strong>{fmtMoney(Math.max(0, draftTotal - (Number(payNowAmount.replace(",", ".")) || 0)))}</strong></div>}
+                  {payNow && <div className="form-hint">{payNowAmount.trim() === "" ? <>Montant : <strong>{fmtMoney(draftTotal)}</strong> · le total exact est recalculé après découpage FIFO.</> : <>Reste à payer : <strong>{fmtMoney(Math.max(0, draftTotal - (Number(payNowAmount.replace(",", ".")) || 0)))}</strong></>}</div>}
                 </div>
               )}
 

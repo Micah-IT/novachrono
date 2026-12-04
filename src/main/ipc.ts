@@ -66,6 +66,9 @@ export function registerIpc(): void {
     repository.stock.removeMovement(id),
   );
 
+  ipcMain.handle("lotPrices:list", () => repository.lotPrices.list());
+  ipcMain.handle("lotPrices:set", (_event, data) => repository.lotPrices.set(data));
+
   ipcMain.handle("inventory:sessions", () => repository.inventory.sessions());
   ipcMain.handle("inventory:get", (_event, id: number) => repository.inventory.get(id));
   ipcMain.handle("inventory:create", (_event, data) => repository.inventory.create(data));

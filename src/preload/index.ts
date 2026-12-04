@@ -12,6 +12,8 @@ import type {
   InventoryLineView,
   InventorySession,
   InventorySessionView,
+  LotSalePrice,
+  LotSalePriceView,
   NewArticle,
   NewArticleConsumption,
   NewArticlePackaging,
@@ -24,6 +26,7 @@ import type {
   Partner,
   PdfResult,
   ServiceRunInput,
+  SetLotSalePriceInput,
   StockEntryInput,
   StockIssueInput,
   StockLevel,
@@ -84,6 +87,11 @@ const api: Api = {
       ipcRenderer.invoke("stock:updateMovement", id, data) as Promise<StockMovement>,
     removeMovement: (id: number) =>
       ipcRenderer.invoke("stock:removeMovement", id) as Promise<void>,
+  },
+  lotPrices: {
+    list: () => ipcRenderer.invoke("lotPrices:list") as Promise<LotSalePriceView[]>,
+    set: (data: SetLotSalePriceInput) =>
+      ipcRenderer.invoke("lotPrices:set", data) as Promise<LotSalePrice | null>,
   },
   inventory: {
     sessions: () => ipcRenderer.invoke("inventory:sessions") as Promise<InventorySessionView[]>,

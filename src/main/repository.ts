@@ -36,6 +36,10 @@ import {
   updateTradeDocument,
   validateTradeDocument,
 } from "./trade";
+import {
+  listLotSalePrices,
+  setLotSalePrice,
+} from "./lot-prices";
 import type {
   Article,
   ArticleConsumption,
@@ -48,6 +52,8 @@ import type {
   InventoryLineView,
   InventorySession,
   InventorySessionView,
+  LotSalePrice,
+  LotSalePriceView,
   NewArticle,
   NewArticleConsumption,
   NewArticlePackaging,
@@ -59,6 +65,7 @@ import type {
   Packaging,
   Partner,
   ServiceRunInput,
+  SetLotSalePriceInput,
   StockEntryInput,
   StockIssueInput,
   StockLocation,
@@ -528,6 +535,12 @@ export const repository = {
       transaction(() => updateStockMovement(getDb(), id, data)),
     removeMovement: (id: number): void =>
       transaction(() => removeStockMovement(getDb(), id)),
+  },
+
+  lotPrices: {
+    list: (): LotSalePriceView[] => listLotSalePrices(getDb()),
+    set: (data: SetLotSalePriceInput): LotSalePrice | null =>
+      transaction(() => setLotSalePrice(getDb(), data)),
   },
 
   inventory: {

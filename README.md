@@ -45,8 +45,19 @@ Le prix de vente est indépendant du coût des lots : deux lots reçus à des pr
 différents n'ont aucune incidence sur le prix facturé, seul le coût FIFO valorise
 le stock.
 
+La page **Prix des lots** permet de donner à chaque lot (article + référence) un
+**prix de vente par conditionnement** : par exemple `LOT-A · carton = 30 000 Ar`
+et `LOT-A · paquet = 3 500 Ar`. Un prix vide laisse la main au prix du catalogue.
+Ces prix ne modifient jamais le coût FIFO.
+
+Dans une vente, choisir un lot préremplit le PU avec le prix de ce lot. Sans lot
+choisi, la sortie suit le FIFO : si elle traverse plusieurs lots ayant des prix
+différents, la ligne de vente est **automatiquement découpée par lot et par
+prix**, une ligne par lot consommé, pour un total exact.
+
 À la création d'une vente, la case **Encaisser maintenant** permet d'enregistrer
-un paiement immédiat (total ou partiel, avec date et note). La vente reste en
+un paiement immédiat (total ou partiel, avec date et note). Laisser le montant
+vide encaisse le total exact, y compris après découpage FIFO. La vente reste en
 brouillon : il faut encore la **valider** pour sortir le stock. Les paiements
 restent consultables depuis le bouton **Paiements**.
 
@@ -146,7 +157,8 @@ contraintes de consommation, le rollback en cas d'échec, la conversion des
 conditionnements, les sorties FIFO par lot, les transferts mono- et multi-lots,
 l'exécution atomique d'un service avec choix du lot par composant et la
 modification/suppression des mouvements (recalcul FIFO, date personnalisée,
-refus du stock négatif).
+refus du stock négatif), les prix par lot et le découpage automatique d'une
+vente FIFO multi-lots.
 
 ## Build Windows
 

@@ -12,7 +12,14 @@ import type {
   UpdateTradeDocumentInput,
 } from "../shared/types";
 import { roundQuantity } from "./consumption.ts";
-import { issueStock, receiveStock } from "./stock.ts";
+import { explicitLotPrice } from "./lot-prices.ts";
+import {
+  fromBaseQuantity,
+  issueStock,
+  planFifoBatch,
+  receiveStock,
+  toBaseQuantity,
+} from "./stock.ts";
 
 function now(): string {
   return new Date().toISOString().slice(0, 19).replace("T", " ");
@@ -88,7 +95,24 @@ function assertLocation(db: DatabaseSync, locationId: number): void {
   if (!row) throw new Error("Emplacement introuvable.");
 }
 
-function normalizeLines(db: DatabaseSync, lines: TradeLineInput[], _kind: TradeKind) {
+interface NormalizedTradeLine {
+  article_id: number;
+  packaging_id: number | null;
+  quantity: number;
+  unit_price: number;
+  line_total: number;
+  reference: string | null;
+  reference_locked: 0 | 1;
+  note: string | null;
+  /** Quantité en unité de base, utilisée pour le FIFO. */
+  base_quantity: number;
+}
+
+function normalizeLines(
+  db: DatabaseSync,
+  lines: TradeLineInput[],
+  _kind: TradeKind,
+): NormalizedTradeLine[] {
   if (!lines.length) throw new Error("Ajoutez au moins une ligne.");
   return lines.map((line) => {
     const article = db
@@ -126,6 +150,12 @@ function normalizeLines(db: DatabaseSync, lines: TradeLineInput[], _kind: TradeK
       reference,
       reference_locked: reference_locked as 0 | 1,
       note: line.note?.trim() || null,
+      base_quantity: toBaseQuantity(
+        db,
+        line.article_id,
+        line.packaging_id ?? null,
+        quantity,
+      ),
     };
   });
 }
@@ -152,6 +182,129 @@ function replaceLines(db: DatabaseSync, documentId: number, lines: ReturnType<ty
     total += line.line_total;
   }
   db.prepare("UPDATE trade_documents SET total_amount = ? WHERE id = ?").run(roundQuantity(total), documentId);
+}
+
+/**
+ * Répartit les lignes d'une vente sur les lots consommés (FIFO ou lot choisi)
+ * et applique à chaque fraction le prix de vente de son lot.
+ *
+ * Les lignes verrouillées sur un lot sont réservées en premier pour qu'une
+ * ligne FIFO ne leur prenne pas le stock. Si le stock manque :
+ * - à la création (`strict = false`), les lignes de cet article restent telles
+ *   quelles (brouillon possible avant réception) ;
+ * - à la validation (`strict = true`), l'erreur est propagée.
+ */
+function expandSaleLines(
+  db: DatabaseSync,
+  locationId: number,
+  lines: NormalizedTradeLine[],
+  options: { strict?: boolean; onlyUnlocked?: boolean } = {},
+): NormalizedTradeLine[] {
+  const strict = options.strict === true;
+  const onlyUnlocked = options.onlyUnlocked === true;
+  const indicesByArticle = new Map<number, number[]>();
+  lines.forEach((line, index) => {
+    const indices = indicesByArticle.get(line.article_id) ?? [];
+    indices.push(index);
+    indicesByArticle.set(line.article_id, indices);
+  });
+
+  const expandedByArticle = new Map<number, NormalizedTradeLine[]>();
+  const keepOriginal = new Set<number>();
+
+  for (const [articleId, indices] of indicesByArticle) {
+    const hasUnlocked = indices.some((index) => lines[index].reference_locked !== 1);
+    if (onlyUnlocked && !hasUnlocked) {
+      keepOriginal.add(articleId);
+      continue;
+    }
+
+    // Réserver d'abord les lots explicitement choisis.
+    const ordered = [...indices].sort((a, b) => {
+      const left = lines[a].reference_locked === 1 ? 0 : 1;
+      const right = lines[b].reference_locked === 1 ? 0 : 1;
+      return left - right || a - b;
+    });
+
+    let plans;
+    try {
+      plans = planFifoBatch(
+        db,
+        articleId,
+        locationId,
+        ordered.map((index) => ({
+          quantity_base: lines[index].base_quantity,
+          reference: lines[index].reference,
+          locked: lines[index].reference_locked === 1,
+        })),
+      );
+    } catch (error) {
+      if (strict) throw error;
+      keepOriginal.add(articleId);
+      continue;
+    }
+
+    const splitsByIndex = new Map<number, NormalizedTradeLine[]>();
+    ordered.forEach((lineIndex, requestIndex) => {
+      const line = lines[lineIndex];
+      const grouped = new Map<string | null, number>();
+      for (const allocation of plans[requestIndex]) {
+        grouped.set(
+          allocation.reference,
+          roundQuantity(
+            (grouped.get(allocation.reference) ?? 0) + allocation.quantity_base,
+          ),
+        );
+      }
+
+      const splits: NormalizedTradeLine[] = [];
+      for (const [reference, quantityBase] of grouped) {
+        const quantity = fromBaseQuantity(
+          db,
+          articleId,
+          line.packaging_id,
+          quantityBase,
+        );
+        if (quantity <= 0) continue;
+        // Le prix explicite du lot gagne ; sinon on garde le prix saisi
+        // (catalogue ou ajustement manuel de la ligne).
+        const unit_price =
+          explicitLotPrice(db, articleId, reference, line.packaging_id) ??
+          line.unit_price;
+        splits.push({
+          article_id: articleId,
+          packaging_id: line.packaging_id,
+          quantity,
+          unit_price,
+          line_total: roundQuantity(quantity * unit_price),
+          reference,
+          reference_locked: 1,
+          note: line.note,
+          base_quantity: quantityBase,
+        });
+      }
+      splitsByIndex.set(lineIndex, splits);
+    });
+
+    const flattened: NormalizedTradeLine[] = [];
+    for (const index of indices) {
+      flattened.push(...(splitsByIndex.get(index) ?? []));
+    }
+    expandedByArticle.set(articleId, flattened);
+  }
+
+  const result: NormalizedTradeLine[] = [];
+  const emitted = new Set<number>();
+  for (const line of lines) {
+    if (keepOriginal.has(line.article_id)) {
+      result.push(line);
+      continue;
+    }
+    if (emitted.has(line.article_id)) continue;
+    emitted.add(line.article_id);
+    result.push(...(expandedByArticle.get(line.article_id) ?? []));
+  }
+  return result;
 }
 
 export function listTradeDocuments(db: DatabaseSync, kind?: TradeKind): TradeDocumentView[] {
@@ -208,7 +361,10 @@ export function createTradeDocument(db: DatabaseSync, input: CreateTradeDocument
     if (input.kind !== "purchase" && input.kind !== "sale") throw new Error("Type de document invalide.");
     assertPartnerKind(db, input.partner_id ?? null, input.kind);
     assertLocation(db, input.location_id);
-    const lines = normalizeLines(db, input.lines, input.kind);
+    let lines = normalizeLines(db, input.lines, input.kind);
+    if (input.kind === "sale") {
+      lines = expandSaleLines(db, input.location_id, lines);
+    }
     const reference = nextReference(db, input.kind);
     const date = normalizeDate(input.date);
     const note = input.note?.trim() || null;
@@ -224,7 +380,9 @@ export function createTradeDocument(db: DatabaseSync, input: CreateTradeDocument
     replaceLines(db, id, lines);
     if (input.payment) {
       const created = getDocument(db, id);
-      const amount = roundQuantity(input.payment.amount);
+      const amount = input.payment.full === true
+        ? roundQuantity(created.total_amount)
+        : roundQuantity(input.payment.amount);
       if (!Number.isFinite(amount) || amount <= 0) {
         throw new Error("Le montant du paiement doit être supérieur à 0.");
       }
@@ -261,7 +419,10 @@ export function updateTradeDocument(db: DatabaseSync, id: number, input: UpdateT
       "UPDATE trade_documents SET partner_id = ?, contact_name = ?, contact_phone = ?, location_id = ?, date = ?, note = ? WHERE id = ?",
     ).run(partnerId, contactName, contactPhone, locationId, date, note, id);
     if (input.lines) {
-      const lines = normalizeLines(db, input.lines, doc.kind);
+      let lines = normalizeLines(db, input.lines, doc.kind);
+      if (doc.kind === "sale") {
+        lines = expandSaleLines(db, locationId, lines);
+      }
       replaceLines(db, id, lines);
     }
     refreshDocumentPayment(db, id);
@@ -273,22 +434,59 @@ export function updateTradeDocument(db: DatabaseSync, id: number, input: UpdateT
   });
 }
 
+interface StoredTradeLine {
+  article_id: number;
+  packaging_id: number | null;
+  quantity: number;
+  unit_price: number;
+  line_total: number;
+  reference: string | null;
+  reference_locked: 0 | 1;
+  note: string | null;
+}
+
+function readTradeLines(db: DatabaseSync, documentId: number): StoredTradeLine[] {
+  return db
+    .prepare("SELECT * FROM trade_lines WHERE document_id = ? ORDER BY id")
+    .all(documentId) as unknown as StoredTradeLine[];
+}
+
 export function validateTradeDocument(db: DatabaseSync, id: number): TradeDocument {
   return withSavepoint(db, () => {
     const doc = getDocument(db, id);
     if (doc.status !== "draft") throw new Error("Seul un brouillon peut être validé.");
-    const lines = db
-      .prepare("SELECT * FROM trade_lines WHERE document_id = ? ORDER BY id")
-      .all(id) as unknown as Array<{
-      article_id: number;
-      packaging_id: number | null;
-      quantity: number;
-      unit_price: number;
-      line_total: number;
-      reference: string | null;
-      reference_locked: 0 | 1;
-    }>;
+    let lines = readTradeLines(db, id);
     if (!lines.length) throw new Error("Le document ne contient aucune ligne.");
+
+    if (doc.kind === "sale") {
+      const normalized: NormalizedTradeLine[] = lines.map((line) => ({
+        ...line,
+        base_quantity: toBaseQuantity(
+          db,
+          line.article_id,
+          line.packaging_id,
+          line.quantity,
+        ),
+      }));
+      const hasUnlocked = normalized.some(
+        (line) => line.reference_locked !== 1,
+      );
+      if (hasUnlocked) {
+        const expanded = expandSaleLines(db, doc.location_id, normalized, {
+          strict: true,
+          onlyUnlocked: true,
+        });
+        replaceLines(db, id, expanded);
+        refreshDocumentPayment(db, id);
+        const updated = getDocument(db, id);
+        if (updated.paid_amount > updated.total_amount + 0.0001) {
+          throw new Error(
+            "Le total recalculé est inférieur aux paiements déjà enregistrés.",
+          );
+        }
+        lines = readTradeLines(db, id);
+      }
+    }
 
     const groupNote = `${doc.kind === "purchase" ? "Achat" : "Vente"} ${doc.reference}`;
     // La date du document peut être passée ; on garde alors la fin de ce jour.

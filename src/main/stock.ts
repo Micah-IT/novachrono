@@ -122,6 +122,32 @@ export function toBaseQuantity(
   return roundQuantity(quantity * row.base_unit_factor);
 }
 
+/** Convertit une quantité en unité de base vers le conditionnement saisi. */
+export function fromBaseQuantity(
+  db: DatabaseSync,
+  articleId: number,
+  packagingId: number | null,
+  quantityBase: number,
+): number {
+  if (packagingId === null) return roundQuantity(quantityBase);
+
+  const row = db
+    .prepare("SELECT article_id, base_unit_factor FROM article_packaging WHERE id = ?")
+    .get(packagingId) as
+    | { article_id: number; base_unit_factor: number }
+    | undefined;
+
+  if (!row) throw new Error("Conditionnement introuvable.");
+  if (row.article_id !== articleId) {
+    throw new Error("Le conditionnement choisi n'appartient pas à cet article.");
+  }
+  if (!Number.isFinite(row.base_unit_factor) || row.base_unit_factor <= 0) {
+    throw new Error("Facteur de conditionnement invalide.");
+  }
+
+  return roundQuantity(quantityBase / row.base_unit_factor);
+}
+
 function insertMovement(db: DatabaseSync, input: MovementInput): StockMovement {
   const info = db
     .prepare(
@@ -190,26 +216,32 @@ function assertStockable(article: Article): Article {
   return article;
 }
 
+/** Demande de sortie FIFO, en unité de base, éventuellement liée à un lot. */
+export interface FifoRequest {
+  quantity_base: number;
+  reference?: string | null;
+  locked?: boolean;
+}
+
 /**
- * Répartit une sortie sur les couches, sans les modifier.
+ * Répartit plusieurs sorties successives sur les couches, sans les modifier.
  *
  * Les couches sont regroupées par référence (lot) : un lot est consommé
  * entièrement, dans l'ordre de ses propres couches, avant de passer au lot
  * suivant. L'ordre des lots suit leur plus ancienne couche. `locked` force une
  * référence précise (y compris `null` = lot sans référence).
+ *
+ * Le calcul tient compte des demandes précédentes dans le tableau : deux lignes
+ * de vente ne peuvent donc pas consommer deux fois la même quantité. Un map
+ * `remainingOverrides` permet de rejouer le calcul sur un stock virtuel.
  */
-export function planFifo(
+export function planFifoBatch(
   db: DatabaseSync,
   articleId: number,
   locationId: number,
-  quantityBase: number,
-  options: { reference?: string | null; locked?: boolean } = {},
-): StockAllocation[] {
-  assertPositive(quantityBase, "La quantité");
-  const required = roundQuantity(quantityBase);
-  const locked = options.locked === true;
-  const reference = options.reference ?? null;
-
+  requests: FifoRequest[],
+  remainingOverrides?: Map<number, number>,
+): StockAllocation[][] {
   const allLayers = db
     .prepare(
       `SELECT id, remaining_base, unit_cost_base, reference
@@ -231,63 +263,104 @@ export function planFifo(
     if (!lotOrder.has(layer.reference)) lotOrder.set(layer.reference, index);
   });
 
-  const layers = allLayers.filter(
-    (layer) =>
-      layer.remaining_base > 0 && (!locked || layer.reference === reference),
-  );
-
-  const available = roundQuantity(
-    layers.reduce((total, layer) => total + layer.remaining_base, 0),
-  );
-  if (available < required) {
-    const lot = locked
-      ? ` pour la référence « ${reference ?? "sans référence"} »`
-      : "";
-    throw new Error(
-      `Stock insuffisant${lot} : ${available} disponible(s) en unité de base, ${required} demandé(s).`,
-    );
-  }
-
-  // Regrouper par lot puis ordonner selon l'âge du lot.
-  const lots = new Map<string | null, typeof layers>();
-  for (const layer of layers) {
-    const lot = lots.get(layer.reference);
-    if (lot) lot.push(layer);
-    else lots.set(layer.reference, [layer]);
-  }
-  const orderedLots = [...lots.entries()].sort(
-    (a, b) => (lotOrder.get(a[0]) ?? 0) - (lotOrder.get(b[0]) ?? 0),
-  );
-
-  const allocations: StockAllocation[] = [];
-  let remaining = required;
-
-  for (const [, lot] of orderedLots) {
-    for (const layer of lot) {
-      if (remaining <= 0) break;
-      const quantity = Math.min(
-        roundQuantity(Math.min(layer.remaining_base, remaining)),
-        remaining,
-      );
-      if (quantity <= 0) continue;
-
-      allocations.push({
-        layer_id: layer.id,
-        quantity_base: quantity,
-        unit_cost_base: layer.unit_cost_base,
-        total_cost: roundQuantity(quantity * layer.unit_cost_base),
-        reference: layer.reference,
-      });
-      remaining = roundQuantity(remaining - quantity);
+  const remaining = new Map<number, number>();
+  for (const layer of allLayers) remaining.set(layer.id, layer.remaining_base);
+  if (remainingOverrides) {
+    for (const [layerId, quantity] of remainingOverrides) {
+      remaining.set(layerId, quantity);
     }
-    if (remaining <= 0) break;
   }
 
-  if (remaining > 0) {
-    throw new Error("Impossible de répartir la sortie sur le stock disponible.");
-  }
+  return requests.map((request) => {
+    assertPositive(request.quantity_base, "La quantité");
+    const required = roundQuantity(request.quantity_base);
+    const locked = request.locked === true;
+    const reference = request.reference ?? null;
 
-  return allocations;
+    const layers = allLayers
+      .map((layer) => ({
+        ...layer,
+        remaining_base: remaining.get(layer.id) ?? 0,
+      }))
+      .filter(
+        (layer) =>
+          layer.remaining_base > 0 && (!locked || layer.reference === reference),
+      );
+
+    const available = roundQuantity(
+      layers.reduce((total, layer) => total + layer.remaining_base, 0),
+    );
+    if (available < required) {
+      const lot = locked
+        ? ` pour la référence « ${reference ?? "sans référence"} »`
+        : "";
+      throw new Error(
+        `Stock insuffisant${lot} : ${available} disponible(s) en unité de base, ${required} demandé(s).`,
+      );
+    }
+
+    // Regrouper par lot puis ordonner selon l'âge du lot.
+    const lots = new Map<string | null, typeof layers>();
+    for (const layer of layers) {
+      const lot = lots.get(layer.reference);
+      if (lot) lot.push(layer);
+      else lots.set(layer.reference, [layer]);
+    }
+    const orderedLots = [...lots.entries()].sort(
+      (a, b) => (lotOrder.get(a[0]) ?? 0) - (lotOrder.get(b[0]) ?? 0),
+    );
+
+    const allocations: StockAllocation[] = [];
+    let left = required;
+
+    for (const [, lot] of orderedLots) {
+      for (const layer of lot) {
+        if (left <= 0) break;
+        const quantity = Math.min(
+          roundQuantity(Math.min(layer.remaining_base, left)),
+          left,
+        );
+        if (quantity <= 0) continue;
+
+        allocations.push({
+          layer_id: layer.id,
+          quantity_base: quantity,
+          unit_cost_base: layer.unit_cost_base,
+          total_cost: roundQuantity(quantity * layer.unit_cost_base),
+          reference: layer.reference,
+        });
+        left = roundQuantity(left - quantity);
+        remaining.set(
+          layer.id,
+          roundQuantity((remaining.get(layer.id) ?? 0) - quantity),
+        );
+      }
+      if (left <= 0) break;
+    }
+
+    if (left > 0) {
+      throw new Error("Impossible de répartir la sortie sur le stock disponible.");
+    }
+
+    return allocations;
+  });
+}
+
+/** Répartit une sortie unique sur les couches, sans les modifier. */
+export function planFifo(
+  db: DatabaseSync,
+  articleId: number,
+  locationId: number,
+  quantityBase: number,
+  options: { reference?: string | null; locked?: boolean } = {},
+): StockAllocation[] {
+  return planFifoBatch(db, articleId, locationId, [
+    {
+      quantity_base: quantityBase,
+      reference: options.reference,
+      locked: options.locked,
+    },
+  ])[0];
 }
 
 function summarize(allocations: StockAllocation[]): { total: number; unit: number } {

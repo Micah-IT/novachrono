@@ -97,6 +97,23 @@ CREATE TABLE IF NOT EXISTS stock_layers (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- Prix de vente explicite d'un lot (article + référence) pour un
+-- conditionnement donné. packaging_id NULL = unité de base.
+-- unit_price = 0 équivaut à « utiliser le prix du catalogue ».
+CREATE TABLE IF NOT EXISTS lot_sale_prices (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  article_id INTEGER NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
+  reference TEXT,
+  packaging_id INTEGER REFERENCES article_packaging(id) ON DELETE CASCADE,
+  unit_price REAL NOT NULL DEFAULT 0 CHECK (unit_price >= 0),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_lot_sale_prices_unique
+  ON lot_sale_prices(article_id, COALESCE(reference, ''), COALESCE(packaging_id, 0));
+CREATE INDEX IF NOT EXISTS idx_lot_sale_prices_article
+  ON lot_sale_prices(article_id, reference);
+
 CREATE TABLE IF NOT EXISTS stock_movement_allocations (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   movement_id INTEGER NOT NULL REFERENCES stock_movements(id) ON DELETE RESTRICT,
