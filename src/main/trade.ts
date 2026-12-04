@@ -222,6 +222,25 @@ export function createTradeDocument(db: DatabaseSync, input: CreateTradeDocument
       .run(reference, input.kind, input.partner_id ?? null, contactName, contactPhone, input.location_id, date, note);
     const id = Number(info.lastInsertRowid);
     replaceLines(db, id, lines);
+    if (input.payment) {
+      const created = getDocument(db, id);
+      const amount = roundQuantity(input.payment.amount);
+      if (!Number.isFinite(amount) || amount <= 0) {
+        throw new Error("Le montant du paiement doit être supérieur à 0.");
+      }
+      if (amount > roundQuantity(created.total_amount) + 0.0001) {
+        throw new Error("Le paiement dépasse le total du document.");
+      }
+      db.prepare(
+        "INSERT INTO trade_payments (document_id, amount, paid_at, note) VALUES (?, ?, ?, ?)",
+      ).run(
+        id,
+        amount,
+        normalizeDate(input.payment.paid_at || date),
+        input.payment.note?.trim() || null,
+      );
+      refreshDocumentPayment(db, id);
+    }
     return getDocument(db, id);
   });
 }

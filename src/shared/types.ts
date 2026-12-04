@@ -36,6 +36,8 @@ export interface ArticlePackaging {
   parent_id: number | null;
   quantity_per_parent: number;
   base_unit_factor: number;
+  /** Prix de vente d'une unité de ce conditionnement (0 = prix de base × facteur). */
+  unit_price: number;
 }
 
 export interface ArticleConsumption {
@@ -347,6 +349,12 @@ export interface CreateTradeDocumentInput {
   date: string;
   note?: string | null;
   lines: TradeLineInput[];
+  /** Encaissement immédiat enregistré en même temps que la vente. */
+  payment?: {
+    amount: number;
+    paid_at?: string;
+    note?: string | null;
+  } | null;
 }
 
 export interface UpdateTradeDocumentInput {

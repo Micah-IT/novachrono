@@ -76,7 +76,7 @@ export const articleFields: Field<Article>[] = [
   { key: "unit_id", label: "Unité", kind: "select", options: unitOptions },
   {
     key: "unit_price",
-    label: "Prix unitaire (Ar)",
+    label: "Prix de vente (Ar)",
     kind: "number",
     default: 0,
     format: (value) => `${priceFormatter.format(Number(value))} Ar`,
@@ -138,6 +138,13 @@ export const articlePackagingFields: Field<ArticlePackaging>[] = [
   },
   { key: "packaging_id", label: "Conditionnement", kind: "select", options: packagingOptions },
   { key: "name", label: "Nom du niveau", required: true },
+  {
+    key: "unit_price",
+    label: "Prix de vente (Ar)",
+    kind: "number",
+    default: 0,
+    format: (value) => `${priceFormatter.format(Number(value))} Ar`,
+  },
   {
     key: "parent_id",
     label: "Parent",

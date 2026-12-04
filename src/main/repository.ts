@@ -104,8 +104,16 @@ const COLUMNS: Record<string, { insert: readonly string[]; update: readonly stri
       "parent_id",
       "quantity_per_parent",
       "base_unit_factor",
+      "unit_price",
     ],
-    update: ["article_id", "packaging_id", "name", "parent_id", "quantity_per_parent"],
+    update: [
+      "article_id",
+      "packaging_id",
+      "name",
+      "parent_id",
+      "quantity_per_parent",
+      "unit_price",
+    ],
   },
   article_consumptions: {
     insert: ["article_id", "consumed_article_id", "consumed_packaging_id", "quantity"],

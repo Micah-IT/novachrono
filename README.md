@@ -32,6 +32,24 @@ visibles. La fenêtre ne descend pas sous 600 × 600 px. Le parent d'un niveau e
 limité à l'article courant et exclut le niveau lui-même ainsi que ses
 descendants : les cycles sont impossibles.
 
+## Prix de vente et paiement immédiat
+
+Le prix de vente d'un article se saisit dans le catalogue, en **prix unitaire de
+base**. Chaque **conditionnement imbriqué** peut aussi porter son propre **prix
+de vente** (ex. 1 carton). Dans une vente, choisir l'article puis le
+conditionnement préremplit automatiquement le **PU vente** avec ce prix ; à
+défaut, le prix de base est multiplié par le facteur du conditionnement. Le prix
+reste modifiable ligne par ligne.
+
+Le prix de vente est indépendant du coût des lots : deux lots reçus à des prix
+différents n'ont aucune incidence sur le prix facturé, seul le coût FIFO valorise
+le stock.
+
+À la création d'une vente, la case **Encaisser maintenant** permet d'enregistrer
+un paiement immédiat (total ou partiel, avec date et note). La vente reste en
+brouillon : il faut encore la **valider** pour sortir le stock. Les paiements
+restent consultables depuis le bouton **Paiements**.
+
 ## Consommations par service
 
 La page **Consommations** associe à un article ou service les articles qu'il

@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS article_packaging (
   parent_id INTEGER REFERENCES article_packaging(id) ON DELETE SET NULL,
   quantity_per_parent REAL NOT NULL DEFAULT 1 CHECK (quantity_per_parent > 0),
   base_unit_factor REAL NOT NULL DEFAULT 1 CHECK (base_unit_factor > 0),
+  unit_price REAL NOT NULL DEFAULT 0 CHECK (unit_price >= 0),
   UNIQUE(article_id, name)
 );
 

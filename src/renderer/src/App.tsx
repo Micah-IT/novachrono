@@ -137,7 +137,7 @@ export default function App() {
     if (current === "sales") {
       return <TradePage key={current} kind="sale" />;
     }
-    return <CrudPage key={current} title="Catalogue" subtitle="Articles, prix unitaire, seuil de stock et catégorie" resource={api.articles} fields={articleFields} />;
+    return <CrudPage key={current} title="Catalogue" subtitle="Articles, prix de vente, seuil de stock et catégorie" resource={api.articles} fields={articleFields} />;
   }
 
   return (

@@ -56,3 +56,47 @@ test("valider un achat date le mouvement au moment réel, jamais dans le futur",
   );
   db.close();
 });
+
+test("une vente peut être encaissée immédiatement à la création", () => {
+  const db = createDb();
+  const doc = createTradeDocument(db, {
+    kind: "sale",
+    partner_id: null,
+    location_id: 1,
+    date: new Date().toISOString().slice(0, 10),
+    lines: [{ article_id: 1, packaging_id: null, quantity: 10, unit_price: 5 }],
+    payment: { amount: 20, note: "Espèces" },
+  });
+
+  assert.equal(doc.total_amount, 50);
+  assert.equal(doc.paid_amount, 20);
+  assert.equal(doc.payment_status, "partial");
+  assert.equal(doc.status, "draft");
+
+  const payment = db
+    .prepare("SELECT amount, note FROM trade_payments WHERE document_id = ?")
+    .get(doc.id);
+  assert.equal(payment.amount, 20);
+  assert.equal(payment.note, "Espèces");
+  db.close();
+});
+
+test("un encaissement supérieur au total est refusé sans créer la vente", () => {
+  const db = createDb();
+  assert.throws(
+    () =>
+      createTradeDocument(db, {
+        kind: "sale",
+        partner_id: null,
+        location_id: 1,
+        date: new Date().toISOString().slice(0, 10),
+        lines: [{ article_id: 1, packaging_id: null, quantity: 1, unit_price: 5 }],
+        payment: { amount: 6 },
+      }),
+    /dépasse le total/,
+  );
+
+  const count = db.prepare("SELECT COUNT(*) AS n FROM trade_documents").get().n;
+  assert.equal(Number(count), 0);
+  db.close();
+});

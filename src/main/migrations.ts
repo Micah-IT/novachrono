@@ -271,6 +271,17 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    version: 12,
+    name: "packaging-sale-price",
+    up: (db) => {
+      const columns = tableColumns(db, "article_packaging");
+      if (columns.has("unit_price")) return;
+      db.exec(
+        "ALTER TABLE article_packaging ADD COLUMN unit_price REAL NOT NULL DEFAULT 0 CHECK (unit_price >= 0)",
+      );
+    },
+  },
 ];
 
 export function migrate(db: DatabaseSync, options: MigrateOptions): MigrateResult {

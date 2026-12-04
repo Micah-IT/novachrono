@@ -89,6 +89,10 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
   const [paymentAmount, setPaymentAmount] = useState("");
   const [paymentDate, setPaymentDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [paymentNote, setPaymentNote] = useState("");
+  const [payNow, setPayNow] = useState(false);
+  const [payNowAmount, setPayNowAmount] = useState("");
+  const [payNowDate, setPayNowDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [payNowNote, setPayNowNote] = useState("");
   const [pdfData, setPdfData] = useState<{ document: TradeDocumentView; lines: TradeLineView[] } | null>(null);
 
   const [lots, setLots] = useState<StockLot[]>([]);
@@ -222,6 +226,10 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
     setDate(new Date().toISOString().slice(0, 10));
     setNote("");
     setLines([emptyLine()]);
+    setPayNow(false);
+    setPayNowAmount("");
+    setPayNowDate(new Date().toISOString().slice(0, 10));
+    setPayNowNote("");
     setShowForm(true);
   }
 
@@ -243,6 +251,9 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
       note: l.note ?? "",
     })));
     for (const l of docLines) ensureRefs(l.article_id);
+    setPayNow(false);
+    setPayNowAmount("");
+    setPayNowNote("");
     setShowForm(true);
   }
 
@@ -251,11 +262,32 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
     if (id !== null) await loadDetail(id).catch(() => setSelectedId(null));
   }
 
+  function salePriceFor(articleId: number, packagingId: number): string {
+    const article = articles.find((a) => a.id === articleId);
+    if (!article) return "0";
+    if (!packagingId) return String(article.unit_price);
+    const packaging = packagings.find((p) => p.id === packagingId);
+    if (!packaging) return String(article.unit_price);
+    const price = packaging.unit_price > 0
+      ? packaging.unit_price
+      : article.unit_price * packaging.base_unit_factor;
+    return String(Math.round(price * 100) / 100);
+  }
+
   function updateLine(index: number, patch: Partial<DraftLine>) {
     setLines((current) => current.map((line, i) => {
       if (i !== index) return line;
       const next = { ...line, ...patch };
-      if (patch.article_id !== undefined) { next.packaging_id = ""; next.reference = ""; next.lot_locked = false; }
+      if (patch.article_id !== undefined) {
+        next.packaging_id = "";
+        next.reference = "";
+        next.lot_locked = false;
+        // En vente, le prix du catalogue suit l'article et le conditionnement.
+        // Le coût des lots, lui, ne sert qu'à valoriser le stock.
+        if (!isPurchase) next.unit_price = salePriceFor(Number(patch.article_id), 0);
+      } else if (!isPurchase && patch.packaging_id !== undefined) {
+        next.unit_price = salePriceFor(Number(next.article_id), Number(patch.packaging_id));
+      }
       return next;
     }));
   }
@@ -283,6 +315,22 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
           note: line.note.trim() || null,
         };
       });
+      let payment: { amount: number; paid_at?: string; note?: string | null } | undefined;
+      if (!isPurchase && !editing && payNow) {
+        const amount = Number(payNowAmount.replace(",", "."));
+        const total = payloadLines.reduce((sum, line) => sum + line.quantity * line.unit_price, 0);
+        if (!Number.isFinite(amount) || amount <= 0) {
+          throw new Error("Le montant encaissé doit être supérieur à 0.");
+        }
+        if (amount > total + 0.0001) {
+          throw new Error("Le montant encaissé dépasse le total de la vente.");
+        }
+        payment = {
+          amount,
+          paid_at: payNowDate || date,
+          note: payNowNote.trim() || null,
+        };
+      }
       const payload = {
         kind,
         partner_id: partnerId ? Number(partnerId) : null,
@@ -292,6 +340,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
         date,
         note: note.trim() || null,
         lines: payloadLines,
+        ...(payment ? { payment } : {}),
       };
       if (editing) await api.trade.update(editing.id, payload);
       else await api.trade.create(payload);
@@ -618,14 +667,42 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                         )}
                       </label>
                       <label><span>Qté</span><input type="number" min="0" step="any" value={line.quantity} onChange={(e) => updateLine(index, { quantity: e.target.value })} /></label>
-                      <label><span>PU (Ar)</span><input type="number" min="0" step="any" value={line.unit_price} onChange={(e) => updateLine(index, { unit_price: e.target.value })} /></label>
+                      <label><span>{isPurchase ? "PU achat (Ar)" : "PU vente (Ar)"}</span><input type="number" min="0" step="any" value={line.unit_price} onChange={(e) => updateLine(index, { unit_price: e.target.value })} /></label>
                       <button type="button" className="icon-action danger" disabled={lines.length === 1} onClick={() => setLines((c) => c.filter((_, i) => i !== index))} aria-label="Supprimer ligne"><Trash2 size={16} /></button>
                     </div>
                   );
                 })}
                 <button type="button" className="secondary with-icon" onClick={() => setLines((c) => [...c, emptyLine()])}><Plus size={16} /> Ajouter une ligne</button>
-                <div className="form-hint">Total : <strong>{fmtMoney(draftTotal)}</strong>{!isPurchase && " · Sans sélection de lot, la sortie suit le FIFO."}</div>
+                <div className="form-hint">Total : <strong>{fmtMoney(draftTotal)}</strong>{!isPurchase && " · Le prix de vente vient du catalogue ; sans lot choisi, la sortie suit le FIFO."}</div>
               </div>
+
+              {!isPurchase && !editing && draftTotal > 0 && (
+                <div className="service-preview" style={{ gridColumn: "1 / -1" }}>
+                  <label style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                    <input
+                      type="checkbox"
+                      checked={payNow}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setPayNow(checked);
+                        if (checked) {
+                          setPayNowAmount(draftTotal > 0 ? String(Math.round(draftTotal * 100) / 100) : "");
+                          setPayNowDate(date);
+                        }
+                      }}
+                    />
+                    <span>Encaisser maintenant</span>
+                  </label>
+                  {payNow && (
+                    <div className="payment-form-grid">
+                      <label><span>Date du paiement</span><input type="date" value={payNowDate} onChange={(e) => setPayNowDate(e.target.value)} /></label>
+                      <label><span>Montant encaissé (Ar)</span><input type="number" min="0" step="any" value={payNowAmount} placeholder={String(Math.round(draftTotal * 100) / 100)} onChange={(e) => setPayNowAmount(e.target.value)} /></label>
+                      <label className="payment-note"><span>Note</span><input type="text" value={payNowNote} placeholder="Espèces, virement, chèque..." onChange={(e) => setPayNowNote(e.target.value)} /></label>
+                    </div>
+                  )}
+                  {payNow && <div className="form-hint">Reste à payer : <strong>{fmtMoney(Math.max(0, draftTotal - (Number(payNowAmount.replace(",", ".")) || 0)))}</strong></div>}
+                </div>
+              )}
 
               {error && <div className="error-banner">{error}</div>}
             </div>
