@@ -10,6 +10,7 @@ import {
   Trash2,
 } from "lucide-react";
 import type { Resource } from "@shared/types";
+import { errorMessage } from "../errors";
 import { Modal } from "./Modal";
 
 export interface Option {
@@ -102,7 +103,7 @@ export function CrudPage<T extends { id: number }, C>({
   useEffect(() => {
     let cancelled = false;
     void load().catch((reason: unknown) => {
-      if (!cancelled) setError(String(reason));
+      if (!cancelled) setError(errorMessage(reason));
     });
     return () => {
       cancelled = true;
@@ -121,9 +122,7 @@ export function CrudPage<T extends { id: number }, C>({
         String(row.id),
         ...fields.flatMap((field) => {
           const raw = row[field.key];
-          return isEmpty(raw)
-            ? [display(field, row)]
-            : [display(field, row), String(raw)];
+          return isEmpty(raw) ? [display(field, row)] : [display(field, row), String(raw)];
         }),
       ];
       return values.some((text) => text.toLowerCase().includes(query));
@@ -215,7 +214,7 @@ export function CrudPage<T extends { id: number }, C>({
       close();
       await load();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      setError(errorMessage(reason));
     } finally {
       setBusy(false);
     }
@@ -229,7 +228,7 @@ export function CrudPage<T extends { id: number }, C>({
       await resource.remove(row.id);
       await load();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      setError(errorMessage(reason));
     } finally {
       setBusy(false);
     }
@@ -300,11 +299,8 @@ export function CrudPage<T extends { id: number }, C>({
 
   function renderHeader(key: string, label: string, numeric = false) {
     const sortKey = key as SortKey<T>;
-    const Icon = sort && sort.key === sortKey
-      ? sort.direction === "asc"
-        ? ArrowUp
-        : ArrowDown
-      : ArrowUpDown;
+    const Icon =
+      sort && sort.key === sortKey ? (sort.direction === "asc" ? ArrowUp : ArrowDown) : ArrowUpDown;
 
     return (
       <th
@@ -361,7 +357,11 @@ export function CrudPage<T extends { id: number }, C>({
       const visible = getVisibleOptions(field);
       const disabled = Boolean(field.dependsOn && !draft[field.dependsOn]);
       return (
-        <select value={value} onChange={(event) => onChange(event.target.value)} disabled={disabled}>
+        <select
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          disabled={disabled}
+        >
           <option value="">{field.emptyLabel ?? "—"}</option>
           {visible.map((option) => (
             <option key={option.value} value={option.value}>
@@ -480,10 +480,7 @@ export function CrudPage<T extends { id: number }, C>({
           </span>
           <label className="page-size">
             Lignes par page
-            <select
-              value={pageSize}
-              onChange={(event) => setPageSize(Number(event.target.value))}
-            >
+            <select value={pageSize} onChange={(event) => setPageSize(Number(event.target.value))}>
               {PAGE_SIZES.map((size) => (
                 <option key={size} value={size}>
                   {size}

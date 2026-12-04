@@ -37,7 +37,6 @@ import type {
   StockMovementUpdate,
   StockMovementView,
   StockTransferInput,
-  TradeApi,
   TradeDocument,
   TradeDocumentView,
   TradeKind,
@@ -71,8 +70,7 @@ const api: Api = {
       ipcRenderer.invoke("stock:movements", limit) as Promise<StockMovementView[]>,
     lots: (locationId: number) =>
       ipcRenderer.invoke("stock:lots", locationId) as Promise<StockLot[]>,
-    lotDetails: () =>
-      ipcRenderer.invoke("stock:lotDetails") as Promise<StockLotDetail[]>,
+    lotDetails: () => ipcRenderer.invoke("stock:lotDetails") as Promise<StockLotDetail[]>,
     references: (articleId: number) =>
       ipcRenderer.invoke("stock:references", articleId) as Promise<string[]>,
     receive: (data: StockEntryInput) =>
@@ -85,8 +83,7 @@ const api: Api = {
       ipcRenderer.invoke("stock:runService", data) as Promise<StockMovement[]>,
     updateMovement: (id: number, data: StockMovementUpdate) =>
       ipcRenderer.invoke("stock:updateMovement", id, data) as Promise<StockMovement>,
-    removeMovement: (id: number) =>
-      ipcRenderer.invoke("stock:removeMovement", id) as Promise<void>,
+    removeMovement: (id: number) => ipcRenderer.invoke("stock:removeMovement", id) as Promise<void>,
   },
   lotPrices: {
     list: () => ipcRenderer.invoke("lotPrices:list") as Promise<LotSalePriceView[]>,
@@ -96,13 +93,17 @@ const api: Api = {
   inventory: {
     sessions: () => ipcRenderer.invoke("inventory:sessions") as Promise<InventorySessionView[]>,
     get: (id: number) =>
-      ipcRenderer.invoke("inventory:get", id) as Promise<{ session: InventorySessionView; lines: InventoryLineView[] }>,
+      ipcRenderer.invoke("inventory:get", id) as Promise<{
+        session: InventorySessionView;
+        lines: InventoryLineView[];
+      }>,
     create: (data: CreateInventorySessionInput) =>
       ipcRenderer.invoke("inventory:create", data) as Promise<InventorySession>,
     start: (id: number) => ipcRenderer.invoke("inventory:start", id) as Promise<InventorySession>,
     updateLines: (sessionId: number, lines: InventoryLineInput[]) =>
       ipcRenderer.invoke("inventory:updateLines", sessionId, lines) as Promise<InventoryLineView[]>,
-    validate: (id: number) => ipcRenderer.invoke("inventory:validate", id) as Promise<InventorySession>,
+    validate: (id: number) =>
+      ipcRenderer.invoke("inventory:validate", id) as Promise<InventorySession>,
     cancel: (id: number) => ipcRenderer.invoke("inventory:cancel", id) as Promise<InventorySession>,
     remove: (id: number) => ipcRenderer.invoke("inventory:remove", id) as Promise<void>,
   },
@@ -110,7 +111,10 @@ const api: Api = {
     documents: (kind?: TradeKind) =>
       ipcRenderer.invoke("trade:documents", kind) as Promise<TradeDocumentView[]>,
     get: (id: number) =>
-      ipcRenderer.invoke("trade:get", id) as Promise<{ document: TradeDocumentView; lines: import("@shared/types").TradeLineView[] }>,
+      ipcRenderer.invoke("trade:get", id) as Promise<{
+        document: TradeDocumentView;
+        lines: import("@shared/types").TradeLineView[];
+      }>,
     create: (data: CreateTradeDocumentInput) =>
       ipcRenderer.invoke("trade:create", data) as Promise<TradeDocument>,
     update: (id: number, data: UpdateTradeDocumentInput) =>
@@ -128,6 +132,10 @@ const api: Api = {
   pdf: {
     saveTrade: (reference: string) =>
       ipcRenderer.invoke("pdf:saveTrade", reference) as Promise<PdfResult>,
+  },
+  audit: {
+    list: (limit?: number) =>
+      ipcRenderer.invoke("audit:list", limit) as Promise<import("@shared/types").AuditLogEntry[]>,
   },
 };
 

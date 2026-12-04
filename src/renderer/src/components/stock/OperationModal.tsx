@@ -8,6 +8,7 @@ import type {
   StockLot,
 } from "@shared/types";
 import { api } from "../../api";
+import { errorMessage } from "../../errors";
 import { Modal } from "../Modal";
 import {
   formatMoney,
@@ -51,24 +52,15 @@ export function OperationModal({
     () =>
       articles.filter(
         (article) =>
-          article.stockable === 0 &&
-          consumptions.some((line) => line.article_id === article.id),
+          article.stockable === 0 && consumptions.some((line) => line.article_id === article.id),
       ),
     [articles, consumptions],
   );
 
-  const [articleId, setArticleId] = useState(
-    stockable[0] ? String(stockable[0].id) : "",
-  );
-  const [serviceId, setServiceId] = useState(
-    services[0] ? String(services[0].id) : "",
-  );
-  const [locationId, setLocationId] = useState(
-    locations[0] ? String(locations[0].id) : "",
-  );
-  const [toLocationId, setToLocationId] = useState(
-    locations[1] ? String(locations[1].id) : "",
-  );
+  const [articleId, setArticleId] = useState(stockable[0] ? String(stockable[0].id) : "");
+  const [serviceId, setServiceId] = useState(services[0] ? String(services[0].id) : "");
+  const [locationId, setLocationId] = useState(locations[0] ? String(locations[0].id) : "");
+  const [toLocationId, setToLocationId] = useState(locations[1] ? String(locations[1].id) : "");
   const [packagingId, setPackagingId] = useState("");
   const [quantity, setQuantity] = useState("1");
   const [unitPrice, setUnitPrice] = useState("0");
@@ -148,40 +140,32 @@ export function OperationModal({
   );
 
   const articlePackagings = useMemo(
-    () =>
-      packagings.filter((item) => item.article_id === Number(articleId)),
+    () => packagings.filter((item) => item.article_id === Number(articleId)),
     [packagings, articleId],
   );
 
-  const selectedPackaging = packagings.find(
-    (item) => item.id === Number(packagingId),
-  );
+  const selectedPackaging = packagings.find((item) => item.id === Number(packagingId));
   const factor = selectedPackaging?.base_unit_factor ?? 1;
   const quantityNumber = parseNumberSafe(quantity);
   const unitPriceNumber = parseNumberSafe(unitPrice);
-  const baseQuantity =
-    quantityNumber !== null && quantityNumber > 0 ? quantityNumber * factor : 0;
+  const baseQuantity = quantityNumber !== null && quantityNumber > 0 ? quantityNumber * factor : 0;
   const totalCost =
     quantityNumber !== null && quantityNumber > 0 && unitPriceNumber !== null
       ? unitPriceNumber * quantityNumber
       : 0;
-  const unitCost =
-    factor > 0 && unitPriceNumber !== null ? unitPriceNumber / factor : 0;
-  const unitLabel = selectedPackaging
-    ? selectedPackaging.name
-    : "unité de base";
+  const unitCost = factor > 0 && unitPriceNumber !== null ? unitPriceNumber / factor : 0;
+  const unitLabel = selectedPackaging ? selectedPackaging.name : "unité de base";
 
   const selectedIssueLot =
-    issueLot === "" ? null : lots.find((lot) => lotKey(lot) === issueLot) ?? null;
+    issueLot === "" ? null : (lots.find((lot) => lotKey(lot) === issueLot) ?? null);
 
   const available = useMemo(() => {
     if (selectedIssueLot) return selectedIssueLot.quantity_base;
     const id = Number(articleId);
     const location = Number(locationId);
     return (
-      levels.find(
-        (level) => level.article_id === id && level.location_id === location,
-      )?.quantity_base ?? 0
+      levels.find((level) => level.article_id === id && level.location_id === location)
+        ?.quantity_base ?? 0
     );
   }, [levels, articleId, locationId, selectedIssueLot]);
 
@@ -194,26 +178,19 @@ export function OperationModal({
     return consumptions
       .filter((line) => line.article_id === id)
       .map((line) => {
-        const packaging = packagings.find(
-          (item) => item.id === line.consumed_packaging_id,
-        );
+        const packaging = packagings.find((item) => item.id === line.consumed_packaging_id);
         const lineFactor = packaging?.base_unit_factor ?? 1;
         const required = line.quantity * lineFactor * count;
         const chosen = serviceLots[line.consumed_article_id];
         const chosenLot =
-          chosen !== undefined && chosen !== ""
-            ? lots.find((lot) => lotKey(lot) === chosen)
-            : null;
+          chosen !== undefined && chosen !== "" ? lots.find((lot) => lotKey(lot) === chosen) : null;
         const stock = chosenLot
           ? chosenLot.quantity_base
-          : levels.find(
+          : (levels.find(
               (level) =>
-                level.article_id === line.consumed_article_id &&
-                level.location_id === location,
-            )?.quantity_base ?? 0;
-        const article = articles.find(
-          (item) => item.id === line.consumed_article_id,
-        );
+                level.article_id === line.consumed_article_id && level.location_id === location,
+            )?.quantity_base ?? 0);
+        const article = articles.find((item) => item.id === line.consumed_article_id);
         return {
           id: line.id,
           consumed_article_id: line.consumed_article_id,
@@ -302,9 +279,7 @@ export function OperationModal({
           })
           .filter((line) => line.quantity > 0);
         if (lines.length === 0) {
-          throw new Error(
-            "Indiquez la quantité à transférer pour au moins un lot.",
-          );
+          throw new Error("Indiquez la quantité à transférer pour au moins un lot.");
         }
         const total = lines.reduce((sum, line) => sum + line.quantity, 0);
         await api.stock.transfer({
@@ -352,7 +327,7 @@ export function OperationModal({
       await onSaved();
       onClose();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      setError(errorMessage(reason));
     } finally {
       setBusy(false);
     }
@@ -374,10 +349,7 @@ export function OperationModal({
           {isService ? (
             <label>
               <span>Service *</span>
-              <select
-                value={serviceId}
-                onChange={(event) => setServiceId(event.target.value)}
-              >
+              <select value={serviceId} onChange={(event) => setServiceId(event.target.value)}>
                 <option value="">—</option>
                 {services.map((service) => (
                   <option key={service.id} value={service.id}>
@@ -407,18 +379,14 @@ export function OperationModal({
           )}
 
           <label>
-            <span>
-              {operation === "transfer" ? "Emplacement de départ *" : "Emplacement *"}
-            </span>
+            <span>{operation === "transfer" ? "Emplacement de départ *" : "Emplacement *"}</span>
             <select
               value={locationId}
               onChange={(event) => {
                 const next = event.target.value;
                 setLocationId(next);
                 if (operation === "transfer" && next === toLocationId) {
-                  const alternative = locations.find(
-                    (location) => String(location.id) !== next,
-                  );
+                  const alternative = locations.find((location) => String(location.id) !== next);
                   setToLocationId(alternative ? String(alternative.id) : "");
                 }
               }}
@@ -454,15 +422,11 @@ export function OperationModal({
           {!isService && operation !== "transfer" && (
             <label>
               <span>Conditionnement</span>
-              <select
-                value={packagingId}
-                onChange={(event) => setPackagingId(event.target.value)}
-              >
+              <select value={packagingId} onChange={(event) => setPackagingId(event.target.value)}>
                 <option value="">Unité de base</option>
                 {articlePackagings.map((packaging) => (
                   <option key={packaging.id} value={packaging.id}>
-                    {packaging.name} ({formatQuantity(packaging.base_unit_factor)}{" "}
-                    unités)
+                    {packaging.name} ({formatQuantity(packaging.base_unit_factor)} unités)
                   </option>
                 ))}
               </select>
@@ -485,15 +449,11 @@ export function OperationModal({
           {operation === "issue" && articleLots.length > 0 && (
             <label>
               <span>Lot à sortir</span>
-              <select
-                value={issueLot}
-                onChange={(event) => setIssueLot(event.target.value)}
-              >
+              <select value={issueLot} onChange={(event) => setIssueLot(event.target.value)}>
                 <option value="">FIFO — lot le plus ancien</option>
                 {articleLots.map((lot) => (
                   <option key={lotKey(lot)} value={lotKey(lot)}>
-                    {lot.reference ?? "Sans référence"} —{" "}
-                    {formatQuantity(lot.quantity_base)} dispo.
+                    {lot.reference ?? "Sans référence"} — {formatQuantity(lot.quantity_base)} dispo.
                   </option>
                 ))}
               </select>
@@ -513,20 +473,16 @@ export function OperationModal({
             </label>
           )}
 
-          {operation === "receive" &&
-            baseQuantity > 0 &&
-            unitPriceNumber !== null && (
-              <div className="form-hint">
-                Total : {formatMoney(totalCost)} Ar ·{" "}
-                {formatQuantity(baseQuantity)} unité(s) de base ·{" "}
-                {formatMoney(unitCost)} Ar / unité de base.
-              </div>
-            )}
+          {operation === "receive" && baseQuantity > 0 && unitPriceNumber !== null && (
+            <div className="form-hint">
+              Total : {formatMoney(totalCost)} Ar · {formatQuantity(baseQuantity)} unité(s) de base
+              · {formatMoney(unitCost)} Ar / unité de base.
+            </div>
+          )}
 
           {operation !== "receive" && operation !== "service" && (
             <div className="form-hint">
-              Disponible à cet emplacement : {formatQuantity(available)} unité(s)
-              de base.
+              Disponible à cet emplacement : {formatQuantity(available)} unité(s) de base.
             </div>
           )}
 
@@ -558,9 +514,7 @@ export function OperationModal({
                 );
               })}
               {articleLots.length === 0 && (
-                <div className="form-hint">
-                  Aucun lot disponible à cet emplacement.
-                </div>
+                <div className="form-hint">Aucun lot disponible à cet emplacement.</div>
               )}
             </div>
           )}
@@ -569,14 +523,10 @@ export function OperationModal({
             <div className="service-preview">
               <strong>Consommation prévue</strong>
               {serviceLines.map((line) => (
-                <div
-                  key={line.id}
-                  className={line.ok ? "service-line ok" : "service-line bad"}
-                >
+                <div key={line.id} className={line.ok ? "service-line ok" : "service-line bad"}>
                   <span>{line.name}</span>
                   <span>
-                    {formatQuantity(line.required)} requis /{" "}
-                    {formatQuantity(line.available)} dispo.
+                    {formatQuantity(line.required)} requis / {formatQuantity(line.available)} dispo.
                   </span>
                   <select
                     value={serviceLots[line.consumed_article_id] ?? ""}
@@ -592,8 +542,7 @@ export function OperationModal({
                       .filter((lot) => lot.article_id === line.consumed_article_id)
                       .map((lot) => (
                         <option key={lotKey(lot)} value={lotKey(lot)}>
-                          {lot.reference ?? "Sans référence"} (
-                          {formatQuantity(lot.quantity_base)})
+                          {lot.reference ?? "Sans référence"} ({formatQuantity(lot.quantity_base)})
                         </option>
                       ))}
                   </select>
@@ -622,11 +571,7 @@ export function OperationModal({
 
           <label>
             <span>Note</span>
-            <textarea
-              rows={2}
-              value={note}
-              onChange={(event) => setNote(event.target.value)}
-            />
+            <textarea rows={2} value={note} onChange={(event) => setNote(event.target.value)} />
           </label>
 
           {error && <div className="error-banner">{error}</div>}

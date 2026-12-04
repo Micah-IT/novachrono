@@ -3,16 +3,19 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import {
+  addTradePayment,
+  cancelTradeDocument,
   createTradeDocument,
+  removeTradeDocument,
+  removeTradePayment,
   validateTradeDocument,
 } from "../src/main/trade.ts";
 import { setLotSalePrice } from "../src/main/lot-prices.ts";
 import { receiveStock } from "../src/main/stock.ts";
 
-const SCHEMA = readFileSync(
-  new URL("../src/main/schema.ts", import.meta.url),
-  "utf8",
-).match(/`([\s\S]*?)`/)?.[1];
+const SCHEMA = readFileSync(new URL("../src/main/schema.ts", import.meta.url), "utf8").match(
+  /`([\s\S]*?)`/,
+)?.[1];
 if (!SCHEMA) throw new Error("SCHEMA introuvable dans schema.ts");
 
 function createDb() {
@@ -25,9 +28,7 @@ function createDb() {
     "INSERT INTO articles (stockable, name, unit_id, min_stock) VALUES (1, 'Papier', 1, 0)",
   ).run();
   db.prepare("INSERT INTO stock_locations (name) VALUES ('Magasin')").run();
-  db.prepare(
-    "INSERT INTO partners (kind, name) VALUES ('supplier', 'Fournisseur')",
-  ).run();
+  db.prepare("INSERT INTO partners (kind, name) VALUES ('supplier', 'Fournisseur')").run();
   return db;
 }
 
@@ -48,9 +49,7 @@ test("valider un achat date le mouvement au moment réel, jamais dans le futur",
   const movement = db
     .prepare("SELECT occurred_at FROM stock_movements WHERE note = ?")
     .get(`Achat ${doc.reference}`);
-  const occurredAt = new Date(
-    `${movement.occurred_at.replace(" ", "T")}Z`,
-  ).getTime();
+  const occurredAt = new Date(`${movement.occurred_at.replace(" ", "T")}Z`).getTime();
 
   assert.ok(
     occurredAt >= before - 1000 && occurredAt <= after + 1000,
@@ -239,10 +238,192 @@ test("un lot sans prix explicite facture le prix du catalogue", () => {
     lines: [{ article_id: 1, packaging_id: 1, quantity: 1, unit_price: 2500 }],
   });
 
-  const line = db
-    .prepare("SELECT * FROM trade_lines WHERE document_id = ?")
-    .get(doc.id);
+  const line = db.prepare("SELECT * FROM trade_lines WHERE document_id = ?").get(doc.id);
   assert.equal(line.unit_price, 2500);
   assert.equal(doc.total_amount, 2500);
+  db.close();
+});
+
+function addPartner(db, kind, name) {
+  const info = db.prepare("INSERT INTO partners (kind, name) VALUES (?, ?)").run(kind, name);
+  return Number(info.lastInsertRowid);
+}
+
+function createSale(db, options = {}) {
+  return createTradeDocument(db, {
+    kind: "sale",
+    partner_id: options.partner_id ?? null,
+    location_id: 1,
+    date: new Date().toISOString().slice(0, 10),
+    lines: [
+      {
+        article_id: 1,
+        packaging_id: null,
+        quantity: options.quantity ?? 10,
+        unit_price: options.unit_price ?? 5,
+      },
+    ],
+  });
+}
+
+function createPurchase(db, partnerId = 1) {
+  return createTradeDocument(db, {
+    kind: "purchase",
+    partner_id: partnerId,
+    location_id: 1,
+    date: new Date().toISOString().slice(0, 10),
+    lines: [{ article_id: 1, packaging_id: null, quantity: 10, unit_price: 2 }],
+  });
+}
+
+test("un achat exige un fournisseur et le bon type de tiers", () => {
+  const db = createDb();
+  assert.throws(
+    () =>
+      createTradeDocument(db, {
+        kind: "purchase",
+        partner_id: null,
+        location_id: 1,
+        date: new Date().toISOString().slice(0, 10),
+        lines: [{ article_id: 1, packaging_id: null, quantity: 1, unit_price: 1 }],
+      }),
+    /fournisseur est obligatoire/,
+  );
+
+  const customer = addPartner(db, "customer", "Client");
+  assert.throws(() => createPurchase(db, customer), /type de tiers/);
+
+  const both = addPartner(db, "both", "Mixte");
+  const purchase = createPurchase(db, both);
+  assert.equal(purchase.partner_id, both);
+  db.close();
+});
+
+test("une vente sans client reste possible, mais refuse un fournisseur", () => {
+  const db = createDb();
+  const sale = createSale(db);
+  assert.equal(sale.partner_id, null);
+
+  assert.throws(() => createSale(db, { partner_id: 1 }), /type de tiers/);
+
+  const customer = addPartner(db, "customer", "Client");
+  const namedSale = createSale(db, { partner_id: customer });
+  assert.equal(namedSale.partner_id, customer);
+  db.close();
+});
+
+test("un brouillon validé ne peut plus être validé une seconde fois", () => {
+  const db = createDb();
+  const purchase = createPurchase(db);
+  validateTradeDocument(db, purchase.id);
+
+  assert.throws(() => validateTradeDocument(db, purchase.id), /Seul un brouillon/);
+  db.close();
+});
+
+test("une vente sans stock suffisant reste un brouillon sans mouvement", () => {
+  const db = createDb();
+  const sale = createSale(db, { quantity: 10 });
+
+  assert.throws(() => validateTradeDocument(db, sale.id), /Stock insuffisant/);
+
+  const stored = db.prepare("SELECT status FROM trade_documents WHERE id = ?").get(sale.id);
+  assert.equal(stored.status, "draft");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM stock_movements").get().n, 0);
+  db.close();
+});
+
+test("les paiements sont plafonnés au reste à payer et recalculent le statut", () => {
+  const db = createDb();
+  const sale = createSale(db, { quantity: 10, unit_price: 5 });
+
+  const first = addTradePayment(db, { document_id: sale.id, amount: 20, paid_at: "2026-01-01" });
+  assert.equal(first.amount, 20);
+  assert.equal(
+    db.prepare("SELECT payment_status FROM trade_documents WHERE id = ?").get(sale.id)
+      .payment_status,
+    "partial",
+  );
+
+  addTradePayment(db, { document_id: sale.id, amount: 30, paid_at: "2026-01-02" });
+  assert.equal(
+    db.prepare("SELECT payment_status FROM trade_documents WHERE id = ?").get(sale.id)
+      .payment_status,
+    "paid",
+  );
+
+  assert.throws(
+    () => addTradePayment(db, { document_id: sale.id, amount: 1, paid_at: "2026-01-03" }),
+    /dépasse le reste à payer/,
+  );
+  assert.throws(
+    () => addTradePayment(db, { document_id: sale.id, amount: 0, paid_at: "2026-01-03" }),
+    /supérieur à 0/,
+  );
+
+  const payments = db
+    .prepare("SELECT amount FROM trade_payments WHERE document_id = ? ORDER BY id")
+    .all(sale.id);
+  removeTradePayment(db, sale.id, first.id);
+  assert.deepEqual(
+    db
+      .prepare("SELECT amount FROM trade_payments WHERE document_id = ?")
+      .all(sale.id)
+      .map((row) => row.amount),
+    [30],
+  );
+  assert.equal(
+    db.prepare("SELECT payment_status FROM trade_documents WHERE id = ?").get(sale.id)
+      .payment_status,
+    "partial",
+  );
+  assert.equal(payments.length, 2);
+  assert.throws(() => removeTradePayment(db, sale.id, 999), /Paiement introuvable/);
+  db.close();
+});
+
+test("un document annulé refuse les paiements et ne peut plus être validé", () => {
+  const db = createDb();
+  const sale = createSale(db);
+  const cancelled = cancelTradeDocument(db, sale.id);
+  assert.equal(cancelled.status, "cancelled");
+
+  assert.throws(() => validateTradeDocument(db, sale.id), /Seul un brouillon/);
+  assert.throws(
+    () => addTradePayment(db, { document_id: sale.id, amount: 1, paid_at: "2026-01-01" }),
+    /document annulé/,
+  );
+  db.close();
+});
+
+test("seul un brouillon peut être annulé ou supprimé", () => {
+  const db = createDb();
+  const purchase = createPurchase(db);
+  validateTradeDocument(db, purchase.id);
+
+  assert.throws(() => cancelTradeDocument(db, purchase.id), /Seul un brouillon/);
+  assert.throws(() => removeTradeDocument(db, purchase.id), /document validé/);
+  db.close();
+});
+
+test("supprimer un brouillon supprime ses lignes et paiements", () => {
+  const db = createDb();
+  const sale = createSale(db);
+  addTradePayment(db, { document_id: sale.id, amount: 10, paid_at: "2026-01-01" });
+
+  removeTradeDocument(db, sale.id);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM trade_documents").get().n, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM trade_lines").get().n, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM trade_payments").get().n, 0);
+  db.close();
+});
+
+test("annuler un brouillon reste possible", () => {
+  const db = createDb();
+  const sale = createSale(db);
+  const cancelled = cancelTradeDocument(db, sale.id);
+  assert.equal(cancelled.status, "cancelled");
+  removeTradeDocument(db, sale.id);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM trade_documents").get().n, 0);
   db.close();
 });

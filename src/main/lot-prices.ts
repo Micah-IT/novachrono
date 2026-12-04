@@ -1,9 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import type {
-  LotSalePrice,
-  LotSalePriceView,
-  SetLotSalePriceInput,
-} from "../shared/types";
+import type { LotSalePrice, LotSalePriceView, SetLotSalePriceInput } from "../shared/types";
 import { roundQuantity } from "./consumption.ts";
 
 /**
@@ -22,9 +18,8 @@ function cleanReference(value: string | null | undefined): string | null {
 }
 
 function articleUnitPrice(db: DatabaseSync, articleId: number): number {
-  const row = db
-    .prepare("SELECT unit_price FROM articles WHERE id = ?")
-    .get(articleId) as { unit_price: number } | undefined;
+  const row = db.prepare("SELECT unit_price FROM articles WHERE id = ?").get(articleId) as
+    { unit_price: number } | undefined;
   if (!row) throw new Error("Article introuvable.");
   return roundQuantity(Number(row.unit_price) || 0, 2);
 }
@@ -35,12 +30,9 @@ function packagingRow(
   packagingId: number,
 ): { article_id: number; unit_price: number; base_unit_factor: number } {
   const row = db
-    .prepare(
-      "SELECT article_id, unit_price, base_unit_factor FROM article_packaging WHERE id = ?",
-    )
+    .prepare("SELECT article_id, unit_price, base_unit_factor FROM article_packaging WHERE id = ?")
     .get(packagingId) as
-    | { article_id: number; unit_price: number; base_unit_factor: number }
-    | undefined;
+    { article_id: number; unit_price: number; base_unit_factor: number } | undefined;
   if (!row) throw new Error("Conditionnement introuvable.");
   if (row.article_id !== articleId) {
     throw new Error("Le conditionnement n'appartient pas à l'article.");
@@ -76,9 +68,7 @@ export function explicitLotPrice(
       `SELECT unit_price FROM lot_sale_prices
        WHERE article_id = ? AND reference IS ? AND packaging_id IS ?`,
     )
-    .get(articleId, cleanReference(reference), packagingId) as
-    | { unit_price: number }
-    | undefined;
+    .get(articleId, cleanReference(reference), packagingId) as { unit_price: number } | undefined;
   if (!row) return null;
   const price = roundQuantity(Number(row.unit_price) || 0, 2);
   return price > 0 ? price : null;
@@ -118,9 +108,7 @@ export function setLotSalePrice(
   db: DatabaseSync,
   input: SetLotSalePriceInput,
 ): LotSalePrice | null {
-  const article = db
-    .prepare("SELECT id FROM articles WHERE id = ?")
-    .get(input.article_id);
+  const article = db.prepare("SELECT id FROM articles WHERE id = ?").get(input.article_id);
   if (!article) throw new Error("Article introuvable.");
 
   const packagingId = input.packaging_id ?? null;

@@ -12,9 +12,12 @@
     "build": "tsc -b && electron-vite build",
     "preview": "electron-vite preview",
     "typecheck": "tsc -b --pretty false",
+    "lint": "oxlint src tests scripts",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "db:clear": "node scripts/clear-db.mjs",
     "db:backup": "node scripts/backup-db.mjs",
-    "test": "node --test tests/migrations.test.mjs tests/consumption.test.mjs tests/stock.test.mjs tests/trade.test.mjs",
+    "test": "node --test tests",
     "dist": "npm run build && electron-builder --win"
   },
   "dependencies": {
@@ -31,6 +34,8 @@
     "electron": "^45.5.0",
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
+    "oxlint": "^1.96.0",
+    "prettier": "^3.10.2",
     "typescript": "^7.0.2",
     "vite": "^8.4.0"
   }

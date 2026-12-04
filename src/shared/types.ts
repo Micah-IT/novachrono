@@ -55,12 +55,7 @@ export interface StockLocation {
 }
 
 export type StockMovementKind =
-  | "in"
-  | "out"
-  | "transfer_in"
-  | "transfer_out"
-  | "adjustment"
-  | "service";
+  "in" | "out" | "transfer_in" | "transfer_out" | "adjustment" | "service";
 
 export interface StockMovement {
   id: number;
@@ -436,6 +431,31 @@ export interface PdfApi {
   saveTrade(reference: string): Promise<PdfResult>;
 }
 
+/** Entrée du journal d'audit applicatif. */
+export interface AuditLogEntry {
+  id: number;
+  occurred_at: string;
+  actor: string;
+  action: string;
+  entity: string;
+  entity_id: string | null;
+  summary: string;
+  details: string | null;
+}
+
+export interface AuditLogInput {
+  actor?: string;
+  action: string;
+  entity: string;
+  entity_id?: number | string | null;
+  summary: string;
+  details?: unknown;
+}
+
+export interface AuditApi {
+  list(limit?: number): Promise<AuditLogEntry[]>;
+}
+
 export type NewStockLocation = Omit<StockLocation, "id">;
 
 export type NewCategory = Omit<Category, "id">;
@@ -466,4 +486,5 @@ export interface Api {
   inventory: InventoryApi;
   trade: TradeApi;
   pdf: PdfApi;
+  audit: AuditApi;
 }

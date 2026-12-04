@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type {
   CreateTradeDocumentInput,
@@ -39,9 +38,8 @@ function withSavepoint<T>(db: DatabaseSync, fn: () => T): T {
 }
 
 function getDocument(db: DatabaseSync, id: number): TradeDocument {
-  const row = db
-    .prepare("SELECT * FROM trade_documents WHERE id = ?")
-    .get(id) as unknown as TradeDocument | undefined;
+  const row = db.prepare("SELECT * FROM trade_documents WHERE id = ?").get(id) as unknown as
+    TradeDocument | undefined;
   if (!row) throw new Error("Document introuvable.");
   return row;
 }
@@ -74,9 +72,8 @@ function assertPartnerKind(db: DatabaseSync, partnerId: number | null, kind: Tra
     if (kind === "purchase") throw new Error("Le fournisseur est obligatoire pour un achat.");
     return;
   }
-  const row = db
-    .prepare("SELECT kind FROM partners WHERE id = ?")
-    .get(partnerId) as { kind: string } | undefined;
+  const row = db.prepare("SELECT kind FROM partners WHERE id = ?").get(partnerId) as
+    { kind: string } | undefined;
   if (!row) throw new Error("Tiers introuvable.");
   const ok =
     row.kind === "both" ||
@@ -150,17 +147,16 @@ function normalizeLines(
       reference,
       reference_locked: reference_locked as 0 | 1,
       note: line.note?.trim() || null,
-      base_quantity: toBaseQuantity(
-        db,
-        line.article_id,
-        line.packaging_id ?? null,
-        quantity,
-      ),
+      base_quantity: toBaseQuantity(db, line.article_id, line.packaging_id ?? null, quantity),
     };
   });
 }
 
-function replaceLines(db: DatabaseSync, documentId: number, lines: ReturnType<typeof normalizeLines>) {
+function replaceLines(
+  db: DatabaseSync,
+  documentId: number,
+  lines: ReturnType<typeof normalizeLines>,
+) {
   db.prepare("DELETE FROM trade_lines WHERE document_id = ?").run(documentId);
   const insert = db.prepare(
     `INSERT INTO trade_lines (document_id, article_id, packaging_id, quantity, unit_price, line_total, reference, reference_locked, note)
@@ -181,7 +177,10 @@ function replaceLines(db: DatabaseSync, documentId: number, lines: ReturnType<ty
     );
     total += line.line_total;
   }
-  db.prepare("UPDATE trade_documents SET total_amount = ? WHERE id = ?").run(roundQuantity(total), documentId);
+  db.prepare("UPDATE trade_documents SET total_amount = ? WHERE id = ?").run(
+    roundQuantity(total),
+    documentId,
+  );
 }
 
 /**
@@ -251,26 +250,18 @@ function expandSaleLines(
       for (const allocation of plans[requestIndex]) {
         grouped.set(
           allocation.reference,
-          roundQuantity(
-            (grouped.get(allocation.reference) ?? 0) + allocation.quantity_base,
-          ),
+          roundQuantity((grouped.get(allocation.reference) ?? 0) + allocation.quantity_base),
         );
       }
 
       const splits: NormalizedTradeLine[] = [];
       for (const [reference, quantityBase] of grouped) {
-        const quantity = fromBaseQuantity(
-          db,
-          articleId,
-          line.packaging_id,
-          quantityBase,
-        );
+        const quantity = fromBaseQuantity(db, articleId, line.packaging_id, quantityBase);
         if (quantity <= 0) continue;
         // Le prix explicite du lot gagne ; sinon on garde le prix saisi
         // (catalogue ou ajustement manuel de la ligne).
         const unit_price =
-          explicitLotPrice(db, articleId, reference, line.packaging_id) ??
-          line.unit_price;
+          explicitLotPrice(db, articleId, reference, line.packaging_id) ?? line.unit_price;
         splits.push({
           article_id: articleId,
           packaging_id: line.packaging_id,
@@ -327,7 +318,10 @@ export function listTradeDocuments(db: DatabaseSync, kind?: TradeKind): TradeDoc
     .all(...params) as unknown as TradeDocumentView[];
 }
 
-export function getTradeDocument(db: DatabaseSync, id: number): { document: TradeDocumentView; lines: TradeLineView[] } {
+export function getTradeDocument(
+  db: DatabaseSync,
+  id: number,
+): { document: TradeDocumentView; lines: TradeLineView[] } {
   const document = db
     .prepare(
       `SELECT d.*,
@@ -356,9 +350,13 @@ export function getTradeDocument(db: DatabaseSync, id: number): { document: Trad
   return { document, lines };
 }
 
-export function createTradeDocument(db: DatabaseSync, input: CreateTradeDocumentInput): TradeDocument {
+export function createTradeDocument(
+  db: DatabaseSync,
+  input: CreateTradeDocumentInput,
+): TradeDocument {
   return withSavepoint(db, () => {
-    if (input.kind !== "purchase" && input.kind !== "sale") throw new Error("Type de document invalide.");
+    if (input.kind !== "purchase" && input.kind !== "sale")
+      throw new Error("Type de document invalide.");
     assertPartnerKind(db, input.partner_id ?? null, input.kind);
     assertLocation(db, input.location_id);
     let lines = normalizeLines(db, input.lines, input.kind);
@@ -375,14 +373,24 @@ export function createTradeDocument(db: DatabaseSync, input: CreateTradeDocument
         `INSERT INTO trade_documents (reference, kind, partner_id, contact_name, contact_phone, location_id, status, date, note, total_amount)
          VALUES (?, ?, ?, ?, ?, ?, 'draft', ?, ?, 0)`,
       )
-      .run(reference, input.kind, input.partner_id ?? null, contactName, contactPhone, input.location_id, date, note);
+      .run(
+        reference,
+        input.kind,
+        input.partner_id ?? null,
+        contactName,
+        contactPhone,
+        input.location_id,
+        date,
+        note,
+      );
     const id = Number(info.lastInsertRowid);
     replaceLines(db, id, lines);
     if (input.payment) {
       const created = getDocument(db, id);
-      const amount = input.payment.full === true
-        ? roundQuantity(created.total_amount)
-        : roundQuantity(input.payment.amount);
+      const amount =
+        input.payment.full === true
+          ? roundQuantity(created.total_amount)
+          : roundQuantity(input.payment.amount);
       if (!Number.isFinite(amount) || amount <= 0) {
         throw new Error("Le montant du paiement doit être supérieur à 0.");
       }
@@ -403,16 +411,22 @@ export function createTradeDocument(db: DatabaseSync, input: CreateTradeDocument
   });
 }
 
-export function updateTradeDocument(db: DatabaseSync, id: number, input: UpdateTradeDocumentInput): TradeDocument {
+export function updateTradeDocument(
+  db: DatabaseSync,
+  id: number,
+  input: UpdateTradeDocumentInput,
+): TradeDocument {
   return withSavepoint(db, () => {
     const doc = getDocument(db, id);
     if (doc.status !== "draft") throw new Error("Seul un brouillon peut être modifié.");
     const partnerId = input.partner_id !== undefined ? input.partner_id : doc.partner_id;
-    const contactName = input.contact_name !== undefined ? normalizeContact(input.contact_name) : doc.contact_name;
-    const contactPhone = input.contact_phone !== undefined ? normalizeContact(input.contact_phone) : doc.contact_phone;
+    const contactName =
+      input.contact_name !== undefined ? normalizeContact(input.contact_name) : doc.contact_name;
+    const contactPhone =
+      input.contact_phone !== undefined ? normalizeContact(input.contact_phone) : doc.contact_phone;
     const locationId = input.location_id ?? doc.location_id;
     const date = input.date ? normalizeDate(input.date) : doc.date;
-    const note = input.note !== undefined ? (input.note?.trim() || null) : doc.note;
+    const note = input.note !== undefined ? input.note?.trim() || null : doc.note;
     assertPartnerKind(db, partnerId, doc.kind);
     assertLocation(db, locationId);
     db.prepare(
@@ -461,16 +475,9 @@ export function validateTradeDocument(db: DatabaseSync, id: number): TradeDocume
     if (doc.kind === "sale") {
       const normalized: NormalizedTradeLine[] = lines.map((line) => ({
         ...line,
-        base_quantity: toBaseQuantity(
-          db,
-          line.article_id,
-          line.packaging_id,
-          line.quantity,
-        ),
+        base_quantity: toBaseQuantity(db, line.article_id, line.packaging_id, line.quantity),
       }));
-      const hasUnlocked = normalized.some(
-        (line) => line.reference_locked !== 1,
-      );
+      const hasUnlocked = normalized.some((line) => line.reference_locked !== 1);
       if (hasUnlocked) {
         const expanded = expandSaleLines(db, doc.location_id, normalized, {
           strict: true,
@@ -480,9 +487,7 @@ export function validateTradeDocument(db: DatabaseSync, id: number): TradeDocume
         refreshDocumentPayment(db, id);
         const updated = getDocument(db, id);
         if (updated.paid_amount > updated.total_amount + 0.0001) {
-          throw new Error(
-            "Le total recalculé est inférieur aux paiements déjà enregistrés.",
-          );
+          throw new Error("Le total recalculé est inférieur aux paiements déjà enregistrés.");
         }
         lines = readTradeLines(db, id);
       }
@@ -581,13 +586,10 @@ export function addTradePayment(db: DatabaseSync, input: CreateTradePaymentInput
     }
     const paidAt = normalizeDate(input.paid_at);
     const info = db
-      .prepare("INSERT INTO trade_payments (document_id, amount, paid_at, note) VALUES (?, ?, ?, ?)")
-      .run(
-        input.document_id,
-        roundQuantity(input.amount),
-        paidAt,
-        input.note?.trim() || null,
-      );
+      .prepare(
+        "INSERT INTO trade_payments (document_id, amount, paid_at, note) VALUES (?, ?, ?, ?)",
+      )
+      .run(input.document_id, roundQuantity(input.amount), paidAt, input.note?.trim() || null);
     refreshDocumentPayment(db, doc.id);
     const payment = db
       .prepare("SELECT * FROM trade_payments WHERE id = ?")

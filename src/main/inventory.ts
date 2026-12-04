@@ -29,18 +29,15 @@ function withSavepoint<T>(db: DatabaseSync, fn: () => T): T {
 }
 
 function getSession(db: DatabaseSync, id: number): InventorySession {
-  const row = db
-    .prepare("SELECT * FROM inventory_sessions WHERE id = ?")
-    .get(id) as unknown as InventorySession | undefined;
+  const row = db.prepare("SELECT * FROM inventory_sessions WHERE id = ?").get(id) as unknown as
+    InventorySession | undefined;
   if (!row) throw new Error("Session d'inventaire introuvable.");
   return row;
 }
 
 function assertStatus(session: InventorySession, expected: InventoryStatus[]): void {
   if (!expected.includes(session.status)) {
-    throw new Error(
-      `Action impossible : la session est « ${session.status} ».`,
-    );
+    throw new Error(`Action impossible : la session est « ${session.status} ».`);
   }
 }
 
@@ -153,7 +150,11 @@ interface SnapshotLine {
   unit_cost_base: number;
 }
 
-function snapshotLines(db: DatabaseSync, locationId: number, scope: "full" | "partial"): SnapshotLine[] {
+function snapshotLines(
+  db: DatabaseSync,
+  locationId: number,
+  scope: "full" | "partial",
+): SnapshotLine[] {
   const lotRows = db
     .prepare(
       `SELECT
@@ -311,7 +312,8 @@ function insertAdjustmentMovement(
     group_id: string;
   },
 ): number {
-  const totalCost = input.kind === "in" ? roundQuantity(input.quantity_base * input.unit_cost_base) : 0;
+  const totalCost =
+    input.kind === "in" ? roundQuantity(input.quantity_base * input.unit_cost_base) : 0;
   const info = db
     .prepare(
       `INSERT INTO stock_movements (
@@ -342,9 +344,7 @@ export function validateInventorySession(db: DatabaseSync, id: number): Inventor
     assertStatus(session, ["in_progress"]);
 
     const lines = db
-      .prepare(
-        `SELECT * FROM inventory_lines WHERE session_id = ? ORDER BY id`,
-      )
+      .prepare(`SELECT * FROM inventory_lines WHERE session_id = ? ORDER BY id`)
       .all(id) as unknown as Array<{
       id: number;
       article_id: number;

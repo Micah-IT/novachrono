@@ -45,10 +45,7 @@ const stockableArticleOptions = async (): Promise<Option[]> =>
     .map((item) => ({ value: String(item.id), label: item.name }));
 
 const consumptionPackagingOptions = async (): Promise<Option[]> => {
-  const [levels, articles] = await Promise.all([
-    api.articlePackaging.list(),
-    api.articles.list(),
-  ]);
+  const [levels, articles] = await Promise.all([api.articlePackaging.list(), api.articles.list()]);
   const names = new Map(articles.map((item) => [item.id, item.name] as const));
   return levels.map((item) => ({
     value: String(item.id),
@@ -58,10 +55,7 @@ const consumptionPackagingOptions = async (): Promise<Option[]> => {
 };
 
 const parentPackagingOptions = async (): Promise<Option[]> => {
-  const [levels, articles] = await Promise.all([
-    api.articlePackaging.list(),
-    api.articles.list(),
-  ]);
+  const [levels, articles] = await Promise.all([api.articlePackaging.list(), api.articles.list()]);
   const names = new Map(articles.map((item) => [item.id, item.name] as const));
   return levels.map((item) => ({
     value: String(item.id),
@@ -121,7 +115,15 @@ const partnerKindOptions = async (): Promise<Option[]> => [
 
 export const partnerFields: Field<Partner>[] = [
   { key: "name", label: "Nom", required: true },
-  { key: "kind", label: "Type", kind: "select", options: partnerKindOptions, required: true, default: "supplier", parse: (raw) => raw as PartnerKind },
+  {
+    key: "kind",
+    label: "Type",
+    kind: "select",
+    options: partnerKindOptions,
+    required: true,
+    default: "supplier",
+    parse: (raw) => raw as PartnerKind,
+  },
   { key: "phone", label: "Téléphone" },
   { key: "email", label: "Email" },
   { key: "address", label: "Adresse", kind: "textarea" },

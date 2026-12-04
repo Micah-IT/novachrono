@@ -17,10 +17,9 @@ import {
   updateStockMovement,
 } from "../src/main/stock.ts";
 
-const SCHEMA = readFileSync(
-  new URL("../src/main/schema.ts", import.meta.url),
-  "utf8",
-).match(/`([\s\S]*?)`/)?.[1];
+const SCHEMA = readFileSync(new URL("../src/main/schema.ts", import.meta.url), "utf8").match(
+  /`([\s\S]*?)`/,
+)?.[1];
 if (!SCHEMA) throw new Error("SCHEMA introuvable dans schema.ts");
 
 function createDb() {
@@ -128,9 +127,7 @@ test("sortie FIFO : plus ancienne couche d'abord, stock négatif refusé", () =>
   });
   assert.equal(first.total_cost, 31000); // 500 × 50 + 100 × 60
 
-  const layers = db
-    .prepare("SELECT * FROM stock_layers ORDER BY id")
-    .all();
+  const layers = db.prepare("SELECT * FROM stock_layers ORDER BY id").all();
   assert.equal(layers[0].remaining_base, 0);
   assert.equal(layers[1].remaining_base, 400);
 
@@ -142,9 +139,8 @@ test("sortie FIFO : plus ancienne couche d'abord, stock négatif refusé", () =>
   });
   assert.equal(remaining(db, PAPER), 0);
   assert.equal(
-    stockLevels(db).find(
-      (row) => row.article_id === PAPER && row.location_id === STORE,
-    ).quantity_base,
+    stockLevels(db).find((row) => row.article_id === PAPER && row.location_id === STORE)
+      .quantity_base,
     0,
   );
 
@@ -186,9 +182,7 @@ test("transfert : conserve les coûts et les couches", () => {
   assert.equal(remaining(db, PAPER, STORE), 40);
   assert.equal(remaining(db, PAPER, WORKSHOP), 60);
 
-  const targetLayer = db
-    .prepare("SELECT * FROM stock_layers WHERE location_id = ?")
-    .get(WORKSHOP);
+  const targetLayer = db.prepare("SELECT * FROM stock_layers WHERE location_id = ?").get(WORKSHOP);
   assert.equal(targetLayer.unit_cost_base, 10);
   db.close();
 });
@@ -219,10 +213,7 @@ test("service : sorties groupées et refus global si un composant manque", () =>
       }),
     /Stock insuffisant/,
   );
-  assert.equal(
-    stockMovements(db).filter((movement) => movement.kind === "service").length,
-    0,
-  );
+  assert.equal(stockMovements(db).filter((movement) => movement.kind === "service").length, 0);
   assert.equal(remaining(db, COVER), 2);
 
   receiveStock(db, {
@@ -244,7 +235,10 @@ test("service : sorties groupées et refus global si un composant manque", () =>
   assert.ok(movements.every((movement) => movement.kind === "service"));
   assert.ok(movements.every((movement) => movement.service_article_id === PRINT));
   assert.equal(new Set(movements.map((movement) => movement.group_id)).size, 1);
-  assert.equal(movements.every((movement) => movement.service_quantity === 2), true);
+  assert.equal(
+    movements.every((movement) => movement.service_quantity === 2),
+    true,
+  );
   assert.equal(remaining(db, PAPER), 6);
   assert.equal(remaining(db, COVER), 0);
   assert.equal(remaining(db, SPIRAL), 0);
@@ -484,10 +478,7 @@ test("service : la quantité n'est pas modifiable", () => {
     quantity: 1,
   });
 
-  assert.throws(
-    () => updateStockMovement(db, movement.id, { quantity: 2 }),
-    /recette/,
-  );
+  assert.throws(() => updateStockMovement(db, movement.id, { quantity: 2 }), /recette/);
   db.close();
 });
 
@@ -783,9 +774,7 @@ test("un service peut consommer un lot choisi par composant", () => {
     service_article_id: PRINT,
     location_id: STORE,
     quantity: 1,
-    lots: [
-      { consumed_article_id: PAPER, reference: "Papier récent", locked: true },
-    ],
+    lots: [{ consumed_article_id: PAPER, reference: "Papier récent", locked: true }],
   });
 
   const paperLine = movements.find((movement) => movement.article_id === PAPER);
@@ -793,14 +782,8 @@ test("un service peut consommer un lot choisi par composant", () => {
   assert.equal(paperLine.reference, "Papier récent");
   assert.equal(paperLine.reference_locked, 1);
   const lots = stockLots(db, STORE).filter((lot) => lot.article_id === PAPER);
-  assert.equal(
-    lots.find((lot) => lot.reference === "Papier ancien").quantity_base,
-    10,
-  );
-  assert.equal(
-    lots.find((lot) => lot.reference === "Papier récent").quantity_base,
-    8,
-  );
+  assert.equal(lots.find((lot) => lot.reference === "Papier ancien").quantity_base, 10);
+  assert.equal(lots.find((lot) => lot.reference === "Papier récent").quantity_base, 8);
   db.close();
 });
 

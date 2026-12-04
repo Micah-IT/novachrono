@@ -1,5 +1,10 @@
 :root {
-  font-family: "Lato", "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-family:
+    "Lato",
+    "Segoe UI",
+    system-ui,
+    -apple-system,
+    sans-serif;
   font-weight: 400;
   color: #111827;
   background: #f5f7fb;
@@ -94,7 +99,9 @@ button:focus-visible {
   color: #9ca3af;
   background: transparent;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
 }
 
 .nav-item:hover {

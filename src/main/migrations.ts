@@ -226,7 +226,9 @@ const migrations: Migration[] = [
       db.exec("DROP TABLE trade_lines_backup");
 
       db.exec("CREATE INDEX IF NOT EXISTS idx_trade_documents_kind ON trade_documents(kind)");
-      db.exec("CREATE INDEX IF NOT EXISTS idx_trade_documents_partner ON trade_documents(partner_id)");
+      db.exec(
+        "CREATE INDEX IF NOT EXISTS idx_trade_documents_partner ON trade_documents(partner_id)",
+      );
       db.exec("CREATE INDEX IF NOT EXISTS idx_trade_documents_status ON trade_documents(status)");
       db.exec("CREATE INDEX IF NOT EXISTS idx_trade_lines_document ON trade_lines(document_id)");
       db.exec("CREATE INDEX IF NOT EXISTS idx_trade_lines_article ON trade_lines(article_id)");
@@ -302,6 +304,26 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    version: 14,
+    name: "audit-log",
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS audit_log (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          occurred_at TEXT NOT NULL DEFAULT (datetime('now')),
+          actor TEXT NOT NULL DEFAULT 'local',
+          action TEXT NOT NULL,
+          entity TEXT NOT NULL,
+          entity_id TEXT,
+          summary TEXT NOT NULL,
+          details TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_audit_log_occurred ON audit_log(occurred_at);
+        CREATE INDEX IF NOT EXISTS idx_audit_log_entity ON audit_log(entity, entity_id);
+      `);
+    },
+  },
 ];
 
 export function migrate(db: DatabaseSync, options: MigrateOptions): MigrateResult {
@@ -313,9 +335,9 @@ export function migrate(db: DatabaseSync, options: MigrateOptions): MigrateResul
     )
   `);
 
-  const appliedRows = db
-    .prepare("SELECT version FROM schema_migrations")
-    .all() as { version: number }[];
+  const appliedRows = db.prepare("SELECT version FROM schema_migrations").all() as {
+    version: number;
+  }[];
   const appliedVersions = new Set(appliedRows.map((row) => Number(row.version)));
 
   const pending = migrations.filter((migration) => !appliedVersions.has(migration.version));

@@ -1,12 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pencil, Tags } from "lucide-react";
-import type {
-  Article,
-  ArticlePackaging,
-  LotSalePriceView,
-  StockLotDetail,
-} from "@shared/types";
+import type { Article, ArticlePackaging, LotSalePriceView, StockLotDetail } from "@shared/types";
 import { api } from "../api";
+import { errorMessage } from "../errors";
 import { Modal } from "./Modal";
 
 const money = new Intl.NumberFormat("fr-FR", {
@@ -37,10 +33,7 @@ function lotKey(articleId: number, reference: string | null): string {
   return `${articleId}::${reference ?? ""}`;
 }
 
-function catalogPrice(
-  article: Article,
-  packaging: ArticlePackaging | null,
-): number {
+function catalogPrice(article: Article, packaging: ArticlePackaging | null): number {
   if (!packaging) return article.unit_price;
   return packaging.unit_price > 0
     ? packaging.unit_price
@@ -77,7 +70,7 @@ export default function LotPricesPage() {
     setLoading(true);
     void load()
       .catch((reason: unknown) => {
-        if (!cancelled) setError(reason instanceof Error ? reason.message : String(reason));
+        if (!cancelled) setError(errorMessage(reason));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -133,10 +126,7 @@ export default function LotPricesPage() {
     const query = search.trim().toLowerCase();
     if (!query) return rows;
     return rows.filter((row) =>
-      [row.article_name, row.reference ?? "Sans référence"]
-        .join(" ")
-        .toLowerCase()
-        .includes(query),
+      [row.article_name, row.reference ?? "Sans référence"].join(" ").toLowerCase().includes(query),
     );
   }, [rows, search]);
 
@@ -221,7 +211,7 @@ export default function LotPricesPage() {
       setEditing(null);
       await load();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      setError(errorMessage(reason));
     } finally {
       setBusy(false);
     }
@@ -246,8 +236,8 @@ export default function LotPricesPage() {
 
       {error && <div className="error-banner">{error}</div>}
       <div className="info-banner">
-        Un prix laissé vide utilise le prix du catalogue. Si une vente traverse
-        plusieurs lots, elle est automatiquement découpée par lot et par prix.
+        Un prix laissé vide utilise le prix du catalogue. Si une vente traverse plusieurs lots, elle
+        est automatiquement découpée par lot et par prix.
       </div>
 
       <div className="card">
@@ -320,8 +310,8 @@ export default function LotPricesPage() {
           <div className="form">
             <div className="form-fields">
               <div className="form-hint">
-                Laissez vide pour facturer le prix du catalogue. Le prix du lot
-                s'applique aux ventes qui sortent ce lot.
+                Laissez vide pour facturer le prix du catalogue. Le prix du lot s'applique aux
+                ventes qui sortent ce lot.
               </div>
               <div className="price-grid">
                 <div className="price-grid-head">
@@ -337,16 +327,12 @@ export default function LotPricesPage() {
                       type="number"
                       min="0"
                       step="any"
-                      placeholder={String(
-                        Math.round(draft.catalog_price * 100) / 100,
-                      )}
+                      placeholder={String(Math.round(draft.catalog_price * 100) / 100)}
                       value={draft.value}
                       onChange={(event) =>
                         setDrafts((current) =>
                           current.map((item, itemIndex) =>
-                            itemIndex === index
-                              ? { ...item, value: event.target.value }
-                              : item,
+                            itemIndex === index ? { ...item, value: event.target.value } : item,
                           ),
                         )
                       }

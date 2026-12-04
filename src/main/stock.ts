@@ -66,8 +66,7 @@ export interface StockAllocation {
 
 function getArticle(db: DatabaseSync, id: number): Article {
   const row = db.prepare("SELECT * FROM articles WHERE id = ?").get(id) as unknown as
-    | Article
-    | undefined;
+    Article | undefined;
   if (!row) throw new Error("Article introuvable.");
   return row;
 }
@@ -107,9 +106,7 @@ export function toBaseQuantity(
 
   const row = db
     .prepare("SELECT article_id, base_unit_factor FROM article_packaging WHERE id = ?")
-    .get(packagingId) as
-    | { article_id: number; base_unit_factor: number }
-    | undefined;
+    .get(packagingId) as { article_id: number; base_unit_factor: number } | undefined;
 
   if (!row) throw new Error("Conditionnement introuvable.");
   if (row.article_id !== articleId) {
@@ -133,9 +130,7 @@ export function fromBaseQuantity(
 
   const row = db
     .prepare("SELECT article_id, base_unit_factor FROM article_packaging WHERE id = ?")
-    .get(packagingId) as
-    | { article_id: number; base_unit_factor: number }
-    | undefined;
+    .get(packagingId) as { article_id: number; base_unit_factor: number } | undefined;
 
   if (!row) throw new Error("Conditionnement introuvable.");
   if (row.article_id !== articleId) {
@@ -282,18 +277,13 @@ export function planFifoBatch(
         ...layer,
         remaining_base: remaining.get(layer.id) ?? 0,
       }))
-      .filter(
-        (layer) =>
-          layer.remaining_base > 0 && (!locked || layer.reference === reference),
-      );
+      .filter((layer) => layer.remaining_base > 0 && (!locked || layer.reference === reference));
 
     const available = roundQuantity(
       layers.reduce((total, layer) => total + layer.remaining_base, 0),
     );
     if (available < required) {
-      const lot = locked
-        ? ` pour la référence « ${reference ?? "sans référence"} »`
-        : "";
+      const lot = locked ? ` pour la référence « ${reference ?? "sans référence"} »` : "";
       throw new Error(
         `Stock insuffisant${lot} : ${available} disponible(s) en unité de base, ${required} demandé(s).`,
       );
@@ -316,10 +306,7 @@ export function planFifoBatch(
     for (const [, lot] of orderedLots) {
       for (const layer of lot) {
         if (left <= 0) break;
-        const quantity = Math.min(
-          roundQuantity(Math.min(layer.remaining_base, left)),
-          left,
-        );
+        const quantity = Math.min(roundQuantity(Math.min(layer.remaining_base, left)), left);
         if (quantity <= 0) continue;
 
         allocations.push({
@@ -330,10 +317,7 @@ export function planFifoBatch(
           reference: layer.reference,
         });
         left = roundQuantity(left - quantity);
-        remaining.set(
-          layer.id,
-          roundQuantity((remaining.get(layer.id) ?? 0) - quantity),
-        );
+        remaining.set(layer.id, roundQuantity((remaining.get(layer.id) ?? 0) - quantity));
       }
       if (left <= 0) break;
     }
@@ -367,9 +351,7 @@ function summarize(allocations: StockAllocation[]): { total: number; unit: numbe
   const quantity = roundQuantity(
     allocations.reduce((total, item) => total + item.quantity_base, 0),
   );
-  const total = roundQuantity(
-    allocations.reduce((sum, item) => sum + item.total_cost, 0),
-  );
+  const total = roundQuantity(allocations.reduce((sum, item) => sum + item.total_cost, 0));
   return {
     total,
     unit: quantity > 0 ? roundQuantity(total / quantity) : 0,
@@ -390,15 +372,10 @@ function applyAllocations(
   );
 
   for (const allocation of allocations) {
-    const row = read.get(allocation.layer_id) as
-      | { remaining_base: number }
-      | undefined;
+    const row = read.get(allocation.layer_id) as { remaining_base: number } | undefined;
     if (!row) throw new Error("Couche de stock introuvable.");
 
-    const next = Math.max(
-      0,
-      roundQuantity(row.remaining_base - allocation.quantity_base),
-    );
+    const next = Math.max(0, roundQuantity(row.remaining_base - allocation.quantity_base));
     update.run(next, allocation.layer_id);
     insert.run(
       movementId,
@@ -426,9 +403,8 @@ function normalizeOccurredAt(value: string | null | undefined): string | null {
 }
 
 function getMovement(db: DatabaseSync, id: number): StockMovement {
-  const row = db
-    .prepare("SELECT * FROM stock_movements WHERE id = ?")
-    .get(id) as unknown as StockMovement | undefined;
+  const row = db.prepare("SELECT * FROM stock_movements WHERE id = ?").get(id) as unknown as
+    StockMovement | undefined;
   if (!row) throw new Error("Mouvement de stock introuvable.");
   return row;
 }
@@ -451,15 +427,12 @@ function clearStockState(db: DatabaseSync): void {
   db.exec("DELETE FROM stock_layers");
 }
 
-function setMovementCost(
-  db: DatabaseSync,
-  id: number,
-  unitCost: number,
-  totalCost: number,
-): void {
-  db.prepare(
-    "UPDATE stock_movements SET unit_cost_base = ?, total_cost = ? WHERE id = ?",
-  ).run(roundQuantity(unitCost), roundQuantity(totalCost), id);
+function setMovementCost(db: DatabaseSync, id: number, unitCost: number, totalCost: number): void {
+  db.prepare("UPDATE stock_movements SET unit_cost_base = ?, total_cost = ? WHERE id = ?").run(
+    roundQuantity(unitCost),
+    roundQuantity(totalCost),
+    id,
+  );
 }
 
 function groupIds(db: DatabaseSync, movement: StockMovement): number[] {
@@ -484,12 +457,7 @@ export function receiveStock(db: DatabaseSync, input: StockEntryInput): StockMov
     getLocation(db, input.location_id);
     assertCost(input.total_cost ?? 0);
 
-    const baseQuantity = toBaseQuantity(
-      db,
-      article.id,
-      input.packaging_id ?? null,
-      input.quantity,
-    );
+    const baseQuantity = toBaseQuantity(db, article.id, input.packaging_id ?? null, input.quantity);
     const reference = cleanText(input.reference);
 
     const movement = insertMovement(db, {
@@ -518,12 +486,7 @@ export function issueStock(db: DatabaseSync, input: StockIssueInput): StockMovem
     const article = assertStockable(getArticle(db, input.article_id));
     getLocation(db, input.location_id);
 
-    const baseQuantity = toBaseQuantity(
-      db,
-      article.id,
-      input.packaging_id ?? null,
-      input.quantity,
-    );
+    const baseQuantity = toBaseQuantity(db, article.id, input.packaging_id ?? null, input.quantity);
     const selectedReference = cleanText(input.reference);
     const locked = input.lot_locked === true || selectedReference !== null;
 
@@ -548,10 +511,7 @@ export function issueStock(db: DatabaseSync, input: StockIssueInput): StockMovem
 }
 
 /** Transfert entre emplacements : conserve les lots et les coûts des couches. */
-export function transferStock(
-  db: DatabaseSync,
-  input: StockTransferInput,
-): StockMovement[] {
+export function transferStock(db: DatabaseSync, input: StockTransferInput): StockMovement[] {
   return withSavepoint(db, () => {
     if (input.from_location_id === input.to_location_id) {
       throw new Error("Les emplacements de départ et d'arrivée doivent être différents.");
@@ -693,7 +653,7 @@ export function runService(db: DatabaseSync, input: ServiceRunInput): StockMovem
         quantity_base: quantity,
         unit_cost_base: 0,
         total_cost: 0,
-        reference: locked ? selection?.reference ?? null : null,
+        reference: locked ? (selection?.reference ?? null) : null,
         reference_locked: locked ? 1 : 0,
         note: input.note,
         group_id: groupId,
@@ -731,13 +691,7 @@ export function rebuildStockState(db: DatabaseSync): void {
             ? roundQuantity(movement.total_cost / movement.quantity_base)
             : 0;
         setMovementCost(db, movement.id, unitCost, movement.total_cost);
-        insertLayer(
-          db,
-          movement,
-          movement.quantity_base,
-          unitCost,
-          movement.reference,
-        );
+        insertLayer(db, movement, movement.quantity_base, unitCost, movement.reference);
         break;
       }
       case "out":
@@ -775,9 +729,7 @@ export function rebuildStockState(db: DatabaseSync): void {
         break;
       }
       case "transfer_in": {
-        const allocations = movement.group_id
-          ? transfers.get(movement.group_id)
-          : undefined;
+        const allocations = movement.group_id ? transfers.get(movement.group_id) : undefined;
         if (!allocations) {
           throw new Error("Transfert entrant sans sortie correspondante.");
         }
@@ -821,8 +773,7 @@ export function updateStockMovement(
   return withSavepoint(db, () => {
     const movement = getMovement(db, id);
     const isService = movement.kind === "service";
-    const isTransfer =
-      movement.kind === "transfer_out" || movement.kind === "transfer_in";
+    const isTransfer = movement.kind === "transfer_out" || movement.kind === "transfer_in";
 
     if (
       isService &&
@@ -838,8 +789,7 @@ export function updateStockMovement(
       throw new Error("Seul un mouvement d'entrée a un coût modifiable.");
     }
 
-    const packagingId =
-      data.packaging_id !== undefined ? data.packaging_id : movement.packaging_id;
+    const packagingId = data.packaging_id !== undefined ? data.packaging_id : movement.packaging_id;
     if (data.quantity !== undefined) {
       assertPositive(data.quantity, "La quantité");
     }
@@ -855,8 +805,7 @@ export function updateStockMovement(
       if (!occurredAt) throw new Error("La date du mouvement est requise.");
     }
 
-    const reference =
-      data.reference !== undefined ? cleanText(data.reference) : movement.reference;
+    const reference = data.reference !== undefined ? cleanText(data.reference) : movement.reference;
     const note = data.note !== undefined ? cleanText(data.note) : movement.note;
 
     let referenceLocked: 0 | 1;
@@ -864,22 +813,17 @@ export function updateStockMovement(
       referenceLocked = 0;
     } else if (data.reference !== undefined) {
       referenceLocked =
-        data.lot_locked !== undefined
-          ? data.lot_locked
-            ? 1
-            : 0
-          : reference !== null
-            ? 1
-            : 0;
+        data.lot_locked !== undefined ? (data.lot_locked ? 1 : 0) : reference !== null ? 1 : 0;
     } else if (data.lot_locked !== undefined) {
       referenceLocked = data.lot_locked ? 1 : 0;
     } else {
       referenceLocked = movement.reference_locked === 1 ? 1 : 0;
     }
 
-    const targets = isTransfer || (isService && movement.group_id !== null)
-      ? groupIds(db, movement)
-      : [movement.id];
+    const targets =
+      isTransfer || (isService && movement.group_id !== null)
+        ? groupIds(db, movement)
+        : [movement.id];
     clearStockState(db);
 
     for (const targetId of targets) {
@@ -888,11 +832,7 @@ export function updateStockMovement(
 
       if (data.quantity !== undefined && baseQuantity !== null) {
         assignments.push("quantity_base = ?", "packaging_id = ?", "input_quantity = ?");
-        values.push(
-          roundQuantity(baseQuantity),
-          packagingId ?? null,
-          roundQuantity(data.quantity),
-        );
+        values.push(roundQuantity(baseQuantity), packagingId ?? null, roundQuantity(data.quantity));
       }
       if (data.total_cost !== undefined) {
         assignments.push("total_cost = ?");
@@ -912,9 +852,9 @@ export function updateStockMovement(
       values.push(note);
       values.push(targetId);
 
-      db.prepare(
-        `UPDATE stock_movements SET ${assignments.join(", ")} WHERE id = ?`,
-      ).run(...(values as never[]));
+      db.prepare(`UPDATE stock_movements SET ${assignments.join(", ")} WHERE id = ?`).run(
+        ...(values as never[]),
+      );
     }
 
     rebuildOrRefuse(db);
@@ -1067,11 +1007,7 @@ export function stockReferences(db: DatabaseSync, articleId: number): string[] {
 }
 
 /** Quantité restante d'un article dans un emplacement. */
-export function availableQuantity(
-  db: DatabaseSync,
-  articleId: number,
-  locationId: number,
-): number {
+export function availableQuantity(db: DatabaseSync, articleId: number, locationId: number): number {
   const row = db
     .prepare(
       `SELECT COALESCE(SUM(remaining_base), 0) AS total

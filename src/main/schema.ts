@@ -224,4 +224,20 @@ CREATE TABLE IF NOT EXISTS trade_payments (
 CREATE INDEX IF NOT EXISTS idx_trade_lines_document ON trade_lines(document_id);
 CREATE INDEX IF NOT EXISTS idx_trade_lines_article ON trade_lines(article_id);
 CREATE INDEX IF NOT EXISTS idx_trade_payments_document ON trade_payments(document_id);
+
+-- Journal d'audit applicatif : mutations métier importantes, acteur local,
+-- résumé lisible et détails JSON bruts.
+CREATE TABLE IF NOT EXISTS audit_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  occurred_at TEXT NOT NULL DEFAULT (datetime('now')),
+  actor TEXT NOT NULL DEFAULT 'local',
+  action TEXT NOT NULL,
+  entity TEXT NOT NULL,
+  entity_id TEXT,
+  summary TEXT NOT NULL,
+  details TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_audit_log_occurred ON audit_log(occurred_at);
+CREATE INDEX IF NOT EXISTS idx_audit_log_entity ON audit_log(entity, entity_id);
 `;

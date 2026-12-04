@@ -1,10 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  ArrowDownToLine,
-  ArrowLeftRight,
-  ArrowUpFromLine,
-  Play,
-} from "lucide-react";
+import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, Play } from "lucide-react";
 import type {
   Article,
   ArticleConsumption,
@@ -15,6 +10,7 @@ import type {
   StockMovementView,
 } from "@shared/types";
 import { api } from "../api";
+import { errorMessage } from "../errors";
 import { EditMovementModal } from "./stock/EditMovementModal";
 import { LevelsTable } from "./stock/LevelsTable";
 import { LotsTable } from "./stock/LotsTable";
@@ -33,9 +29,7 @@ export default function StockPage() {
   const [tab, setTab] = useState<StockTab>("levels");
   const [search, setSearch] = useState("");
   const [operation, setOperation] = useState<StockOperation | null>(null);
-  const [editingMovement, setEditingMovement] = useState<StockMovementView | null>(
-    null,
-  );
+  const [editingMovement, setEditingMovement] = useState<StockMovementView | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -71,7 +65,7 @@ export default function StockPage() {
     let cancelled = false;
     void load()
       .catch((reason: unknown) => {
-        if (!cancelled) setError(String(reason));
+        if (!cancelled) setError(errorMessage(reason));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -90,8 +84,7 @@ export default function StockPage() {
     () =>
       articles.filter(
         (article) =>
-          article.stockable === 0 &&
-          consumptions.some((line) => line.article_id === article.id),
+          article.stockable === 0 && consumptions.some((line) => line.article_id === article.id),
       ),
     [articles, consumptions],
   );
@@ -115,7 +108,7 @@ export default function StockPage() {
       await api.stock.removeMovement(movement.id);
       await load();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      setError(errorMessage(reason));
     } finally {
       setBusy(false);
     }
@@ -200,11 +193,7 @@ export default function StockPage() {
             type="button"
             className="secondary with-icon"
             disabled={locations.length < 2 || noStockable}
-            title={
-              locations.length < 2
-                ? "Il faut au moins deux emplacements"
-                : undefined
-            }
+            title={locations.length < 2 ? "Il faut au moins deux emplacements" : undefined}
             onClick={() => setOperation("transfer")}
           >
             <ArrowLeftRight size={16} />
@@ -227,15 +216,13 @@ export default function StockPage() {
 
       {noLocation && (
         <div className="info-banner">
-          Créez d'abord un emplacement dans <strong>Emplacements</strong> pour
-          enregistrer du stock.
+          Créez d'abord un emplacement dans <strong>Emplacements</strong> pour enregistrer du stock.
         </div>
       )}
 
       {!noLocation && noStockable && (
         <div className="info-banner">
-          Marquez au moins un article « Suivi stock » dans le catalogue pour
-          commencer.
+          Marquez au moins un article « Suivi stock » dans le catalogue pour commencer.
         </div>
       )}
 

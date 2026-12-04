@@ -36,14 +36,13 @@ import {
   updateTradeDocument,
   validateTradeDocument,
 } from "./trade";
-import {
-  listLotSalePrices,
-  setLotSalePrice,
-} from "./lot-prices";
+import { listLotSalePrices, setLotSalePrice } from "./lot-prices";
+import { listAudit, writeAudit } from "./audit";
 import type {
   Article,
   ArticleConsumption,
   ArticlePackaging,
+  AuditLogEntry,
   Category,
   CreateInventorySessionInput,
   CreateTradeDocumentInput,
@@ -100,8 +99,24 @@ const COLUMNS: Record<string, { insert: readonly string[]; update: readonly stri
   units: { insert: ["code", "name"], update: ["code", "name"] },
   packaging: { insert: ["code", "name"], update: ["code", "name"] },
   articles: {
-    insert: ["stockable", "unit_price", "min_stock", "name", "description", "category_id", "unit_id"],
-    update: ["stockable", "unit_price", "min_stock", "name", "description", "category_id", "unit_id"],
+    insert: [
+      "stockable",
+      "unit_price",
+      "min_stock",
+      "name",
+      "description",
+      "category_id",
+      "unit_id",
+    ],
+    update: [
+      "stockable",
+      "unit_price",
+      "min_stock",
+      "name",
+      "description",
+      "category_id",
+      "unit_id",
+    ],
   },
   article_packaging: {
     insert: [
@@ -143,15 +158,21 @@ function allowedColumns(table: string, mode: "insert" | "update"): readonly stri
 }
 
 function all<T>(sql: string, ...params: Params): T[] {
-  return getDb().prepare(sql).all(...(params as never[])) as T[];
+  return getDb()
+    .prepare(sql)
+    .all(...(params as never[])) as T[];
 }
 
 function one<T>(sql: string, ...params: Params): T | undefined {
-  return getDb().prepare(sql).get(...(params as never[])) as T | undefined;
+  return getDb()
+    .prepare(sql)
+    .get(...(params as never[])) as T | undefined;
 }
 
 function run(sql: string, ...params: Params): void {
-  getDb().prepare(sql).run(...(params as never[]));
+  getDb()
+    .prepare(sql)
+    .run(...(params as never[]));
 }
 
 function getById<T>(table: string, id: number): T {
@@ -179,11 +200,7 @@ function change(table: string, id: number, data: Record<string, unknown>): void 
   );
   if (!entries.length) return;
   const assignments = entries.map(([key]) => `${key} = ?`).join(", ");
-  run(
-    `UPDATE ${table} SET ${assignments} WHERE id = ?`,
-    ...entries.map(([, value]) => value),
-    id,
-  );
+  run(`UPDATE ${table} SET ${assignments} WHERE id = ?`, ...entries.map(([, value]) => value), id);
 }
 
 function erase(table: string, id: number): void {
@@ -201,6 +218,43 @@ function transaction<T>(fn: () => T): T {
     db.exec("ROLLBACK");
     throw error;
   }
+}
+
+const ENTITY_LABEL: Record<string, string> = {
+  article_categories: "catégorie",
+  units: "unité",
+  packaging: "type de conditionnement",
+  articles: "article",
+  article_packaging: "conditionnement",
+  article_consumptions: "consommation",
+  stock_locations: "emplacement",
+  partners: "tiers",
+  stock_movement: "mouvement de stock",
+  lot_sale_price: "prix de lot",
+  inventory_session: "session d'inventaire",
+  trade_document: "document commercial",
+  trade_payment: "paiement",
+};
+
+function recordAudit(
+  action: string,
+  entity: string,
+  entityId: number | string | null,
+  summary: string,
+  details?: unknown,
+): void {
+  writeAudit(getDb(), {
+    actor: "local",
+    action,
+    entity,
+    entity_id: entityId,
+    summary,
+    details,
+  });
+}
+
+function label(entity: string): string {
+  return ENTITY_LABEL[entity] ?? entity;
 }
 
 function assertValidConsumption(
@@ -250,11 +304,7 @@ function assertPackagingQuantity(quantity: number): void {
   }
 }
 
-function assertValidParent(
-  articleId: number,
-  parentId: number | null,
-  currentId?: number,
-): void {
+function assertValidParent(articleId: number, parentId: number | null, currentId?: number): void {
   if (parentId === null) return;
 
   const parent = getById<ArticlePackaging>("article_packaging", parentId);
@@ -282,10 +332,19 @@ function createSimpleResource<T extends { id: number }, C extends Record<string,
 ) {
   return {
     list: () => all<T>(`SELECT * FROM ${table} ORDER BY ${orderBy}`),
-    create: (data: C) => insert<T>(table, { ...data }),
-    update: (id: number, data: Partial<C>) =>
-      change(table, id, data as Record<string, unknown>),
-    remove: (id: number) => erase(table, id),
+    create: (data: C) => {
+      const row = insert<T>(table, { ...data });
+      recordAudit("create", table, row.id, `Création ${label(table)} #${row.id}`, data);
+      return row;
+    },
+    update: (id: number, data: Partial<C>) => {
+      change(table, id, data as Record<string, unknown>);
+      recordAudit("update", table, id, `Modification ${label(table)} #${id}`, data);
+    },
+    remove: (id: number) => {
+      erase(table, id);
+      recordAudit("remove", table, id, `Suppression ${label(table)} #${id}`);
+    },
   };
 }
 
@@ -296,7 +355,11 @@ export const repository = {
 
   articles: {
     list: () => all<Article>("SELECT * FROM articles ORDER BY name"),
-    create: (data: NewArticle) => insert<Article>("articles", { ...data }),
+    create: (data: NewArticle) => {
+      const row = insert<Article>("articles", { ...data });
+      recordAudit("create", "articles", row.id, `Création article #${row.id}`, data);
+      return row;
+    },
     update: (id: number, data: Partial<NewArticle>) =>
       transaction(() => {
         const before = getById<Article>("articles", id);
@@ -333,6 +396,7 @@ export const repository = {
         }
 
         change("articles", id, data as Record<string, unknown>);
+        recordAudit("update", "articles", id, `Modification article #${id}`, data);
       }),
     remove: (id: number) =>
       transaction(() => {
@@ -352,6 +416,7 @@ export const repository = {
           id,
         );
         erase("articles", id);
+        recordAudit("remove", "articles", id, `Suppression article #${id}`);
       }),
   },
 
@@ -372,22 +437,28 @@ export const repository = {
         quantity,
         consumedPackagingId,
       );
-      return insert<ArticleConsumption>("article_consumptions", {
+      const row = insert<ArticleConsumption>("article_consumptions", {
         ...data,
         quantity,
         consumed_packaging_id: consumedPackagingId,
       });
+      recordAudit(
+        "create",
+        "article_consumptions",
+        row.id,
+        `Création consommation #${row.id}`,
+        data,
+      );
+      return row;
     },
     update: (id: number, data: Partial<NewArticleConsumption>) => {
       const before = getById<ArticleConsumption>("article_consumptions", id);
-      const nextArticleId =
-        data.article_id !== undefined ? data.article_id : before.article_id;
+      const nextArticleId = data.article_id !== undefined ? data.article_id : before.article_id;
       const nextConsumedArticleId =
         data.consumed_article_id !== undefined
           ? data.consumed_article_id
           : before.consumed_article_id;
-      const nextQuantity =
-        data.quantity !== undefined ? data.quantity : before.quantity;
+      const nextQuantity = data.quantity !== undefined ? data.quantity : before.quantity;
 
       // Si l'article consommé change sans préciser de conditionnement, on
       // revient à l'unité de base : l'ancien niveau ne lui appartenait plus.
@@ -414,15 +485,17 @@ export const repository = {
         consumed_packaging_id: nextPackagingId,
         quantity: nextQuantity,
       });
+      recordAudit("update", "article_consumptions", id, `Modification consommation #${id}`, data);
     },
-    remove: (id: number) => erase("article_consumptions", id),
+    remove: (id: number) => {
+      erase("article_consumptions", id);
+      recordAudit("remove", "article_consumptions", id, `Suppression consommation #${id}`);
+    },
   },
 
   articlePackaging: {
     list: () =>
-      all<ArticlePackaging>(
-        "SELECT * FROM article_packaging ORDER BY article_id, id DESC",
-      ),
+      all<ArticlePackaging>("SELECT * FROM article_packaging ORDER BY article_id, id DESC"),
     create: (data: NewArticlePackaging) =>
       transaction(() => {
         assertValidParent(data.article_id, data.parent_id ?? null);
@@ -432,16 +505,21 @@ export const repository = {
           base_unit_factor: data.quantity_per_parent ?? 1,
         });
         recalculateArticlePackaging(getDb(), row.article_id);
+        recordAudit(
+          "create",
+          "article_packaging",
+          row.id,
+          `Création conditionnement #${row.id}`,
+          data,
+        );
         return getById<ArticlePackaging>("article_packaging", row.id);
       }),
     update: (id: number, data: Partial<NewArticlePackaging>) =>
       transaction(() => {
         const db = getDb();
         const before = getById<ArticlePackaging>("article_packaging", id);
-        const nextArticleId =
-          data.article_id !== undefined ? data.article_id : before.article_id;
-        const nextParentId =
-          data.parent_id !== undefined ? data.parent_id : before.parent_id;
+        const nextArticleId = data.article_id !== undefined ? data.article_id : before.article_id;
+        const nextParentId = data.parent_id !== undefined ? data.parent_id : before.parent_id;
         if (nextArticleId !== before.article_id) {
           const children = db
             .prepare("SELECT COUNT(*) AS n FROM article_packaging WHERE parent_id = ?")
@@ -450,7 +528,9 @@ export const repository = {
             throw new Error("Déplacez d'abord les niveaux enfants avant de changer d'article.");
           }
           const used = db
-            .prepare("SELECT COUNT(*) AS n FROM article_consumptions WHERE consumed_packaging_id = ?")
+            .prepare(
+              "SELECT COUNT(*) AS n FROM article_consumptions WHERE consumed_packaging_id = ?",
+            )
             .get(id) as { n: number };
           if (used.n > 0) {
             throw new Error(
@@ -467,6 +547,7 @@ export const repository = {
           recalculateArticlePackaging(getDb(), before.article_id);
         }
         recalculateArticlePackaging(getDb(), nextArticleId);
+        recordAudit("update", "article_packaging", id, `Modification conditionnement #${id}`, data);
       }),
     remove: (id: number) =>
       transaction(() => {
@@ -481,15 +562,21 @@ export const repository = {
         }
         erase("article_packaging", id);
         recalculateAllPackaging(getDb());
+        recordAudit("remove", "article_packaging", id, `Suppression conditionnement #${id}`);
       }),
   },
 
   stockLocations: {
     list: () => all<StockLocation>("SELECT * FROM stock_locations ORDER BY name"),
-    create: (data: NewStockLocation) =>
-      insert<StockLocation>("stock_locations", { ...data }),
-    update: (id: number, data: Partial<NewStockLocation>) =>
-      change("stock_locations", id, data as Record<string, unknown>),
+    create: (data: NewStockLocation) => {
+      const row = insert<StockLocation>("stock_locations", { ...data });
+      recordAudit("create", "stock_locations", row.id, `Création emplacement #${row.id}`, data);
+      return row;
+    },
+    update: (id: number, data: Partial<NewStockLocation>) => {
+      change("stock_locations", id, data as Record<string, unknown>);
+      recordAudit("update", "stock_locations", id, `Modification emplacement #${id}`, data);
+    },
     remove: (id: number) =>
       transaction(() => {
         const movements = one<{ n: number }>(
@@ -498,9 +585,7 @@ export const repository = {
           id,
         );
         if (movements && Number(movements.n) > 0) {
-          throw new Error(
-            "Impossible : cet emplacement a un historique de mouvements de stock.",
-          );
+          throw new Error("Impossible : cet emplacement a un historique de mouvements de stock.");
         }
         const layers = one<{ n: number }>(
           "SELECT COUNT(*) AS n FROM stock_layers WHERE location_id = ?",
@@ -510,6 +595,7 @@ export const repository = {
           throw new Error("Impossible : cet emplacement contient encore du stock.");
         }
         erase("stock_locations", id);
+        recordAudit("remove", "stock_locations", id, `Suppression emplacement #${id}`);
       }),
   },
 
@@ -517,30 +603,87 @@ export const repository = {
 
   stock: {
     levels: (): StockLevel[] => stockLevels(getDb()),
-    movements: (limit?: number): StockMovementView[] =>
-      stockMovements(getDb(), limit ?? 200),
+    movements: (limit?: number): StockMovementView[] => stockMovements(getDb(), limit ?? 200),
     lots: (locationId: number): StockLot[] => stockLots(getDb(), locationId),
     lotDetails: (): StockLotDetail[] => stockLotDetails(getDb()),
-    references: (articleId: number): string[] =>
-      stockReferences(getDb(), articleId),
+    references: (articleId: number): string[] => stockReferences(getDb(), articleId),
     receive: (data: StockEntryInput): StockMovement =>
-      transaction(() => receiveStock(getDb(), data)),
+      transaction(() => {
+        const movement = receiveStock(getDb(), data);
+        recordAudit(
+          "receive",
+          "stock_movement",
+          movement.id,
+          `Entrée stock article #${movement.article_id}`,
+          data,
+        );
+        return movement;
+      }),
     issue: (data: StockIssueInput): StockMovement =>
-      transaction(() => issueStock(getDb(), data)),
+      transaction(() => {
+        const movement = issueStock(getDb(), data);
+        recordAudit(
+          "issue",
+          "stock_movement",
+          movement.id,
+          `Sortie stock article #${movement.article_id}`,
+          data,
+        );
+        return movement;
+      }),
     transfer: (data: StockTransferInput): StockMovement[] =>
-      transaction(() => transferStock(getDb(), data)),
+      transaction(() => {
+        const movements = transferStock(getDb(), data);
+        recordAudit(
+          "transfer",
+          "stock_movement",
+          movements[0]?.group_id ?? null,
+          `Transfert de ${movements.length} mouvement(s)`,
+          data,
+        );
+        return movements;
+      }),
     runService: (data: ServiceRunInput): StockMovement[] =>
-      transaction(() => runService(getDb(), data)),
+      transaction(() => {
+        const movements = runService(getDb(), data);
+        recordAudit(
+          "run_service",
+          "stock_movement",
+          movements[0]?.group_id ?? null,
+          `Exécution service (${movements.length} mouvement(s))`,
+          data,
+        );
+        return movements;
+      }),
     updateMovement: (id: number, data: StockMovementUpdate): StockMovement =>
-      transaction(() => updateStockMovement(getDb(), id, data)),
+      transaction(() => {
+        const movement = updateStockMovement(getDb(), id, data);
+        recordAudit("update", "stock_movement", id, `Modification mouvement #${id}`, data);
+        return movement;
+      }),
     removeMovement: (id: number): void =>
-      transaction(() => removeStockMovement(getDb(), id)),
+      transaction(() => {
+        removeStockMovement(getDb(), id);
+        recordAudit("remove", "stock_movement", id, `Suppression mouvement #${id}`);
+      }),
   },
 
   lotPrices: {
     list: (): LotSalePriceView[] => listLotSalePrices(getDb()),
     set: (data: SetLotSalePriceInput): LotSalePrice | null =>
-      transaction(() => setLotSalePrice(getDb(), data)),
+      transaction(() => {
+        const price = setLotSalePrice(getDb(), data);
+        recordAudit(
+          price ? "set_price" : "clear_price",
+          "lot_sale_price",
+          price?.id ?? null,
+          price
+            ? `Prix de lot défini (article #${data.article_id})`
+            : `Prix de lot supprimé (article #${data.article_id})`,
+          data,
+        );
+        return price;
+      }),
   },
 
   inventory: {
@@ -548,17 +691,62 @@ export const repository = {
     get: (id: number): { session: InventorySessionView; lines: InventoryLineView[] } =>
       getInventorySession(getDb(), id),
     create: (data: CreateInventorySessionInput): InventorySession =>
-      transaction(() => createInventorySession(getDb(), data)),
+      transaction(() => {
+        const session = createInventorySession(getDb(), data);
+        recordAudit(
+          "create",
+          "inventory_session",
+          session.id,
+          `Création inventaire ${session.reference}`,
+          data,
+        );
+        return session;
+      }),
     start: (id: number): InventorySession =>
-      transaction(() => startInventorySession(getDb(), id)),
+      transaction(() => {
+        const session = startInventorySession(getDb(), id);
+        recordAudit("start", "inventory_session", id, `Démarrage inventaire ${session.reference}`);
+        return session;
+      }),
     updateLines: (sessionId: number, lines: InventoryLineInput[]): InventoryLineView[] =>
-      transaction(() => updateInventoryLines(getDb(), sessionId, lines)),
+      transaction(() => {
+        const result = updateInventoryLines(getDb(), sessionId, lines);
+        recordAudit(
+          "update_lines",
+          "inventory_session",
+          sessionId,
+          `Enregistrement de ${lines.length} ligne(s) d'inventaire`,
+          { count: lines.length },
+        );
+        return result;
+      }),
     validate: (id: number): InventorySession =>
-      transaction(() => validateInventorySession(getDb(), id)),
+      transaction(() => {
+        const session = validateInventorySession(getDb(), id);
+        recordAudit(
+          "validate",
+          "inventory_session",
+          id,
+          `Validation inventaire ${session.reference}`,
+        );
+        return session;
+      }),
     cancel: (id: number): InventorySession =>
-      transaction(() => cancelInventorySession(getDb(), id)),
+      transaction(() => {
+        const session = cancelInventorySession(getDb(), id);
+        recordAudit(
+          "cancel",
+          "inventory_session",
+          id,
+          `Annulation inventaire ${session.reference}`,
+        );
+        return session;
+      }),
     remove: (id: number): void =>
-      transaction(() => removeInventorySession(getDb(), id)),
+      transaction(() => {
+        removeInventorySession(getDb(), id);
+        recordAudit("remove", "inventory_session", id, `Suppression inventaire #${id}`);
+      }),
   },
 
   trade: {
@@ -566,19 +754,68 @@ export const repository = {
     get: (id: number): { document: TradeDocumentView; lines: TradeLineView[] } =>
       getTradeDocument(getDb(), id),
     create: (data: CreateTradeDocumentInput): TradeDocument =>
-      transaction(() => createTradeDocument(getDb(), data)),
+      transaction(() => {
+        const document = createTradeDocument(getDb(), data);
+        recordAudit(
+          "create",
+          "trade_document",
+          document.id,
+          `Création ${document.kind === "purchase" ? "achat" : "vente"} ${document.reference}`,
+          { kind: data.kind, partner_id: data.partner_id ?? null, lines: data.lines.length },
+        );
+        return document;
+      }),
     update: (id: number, data: UpdateTradeDocumentInput): TradeDocument =>
-      transaction(() => updateTradeDocument(getDb(), id, data)),
+      transaction(() => {
+        const document = updateTradeDocument(getDb(), id, data);
+        recordAudit("update", "trade_document", id, `Modification ${document.reference}`, {
+          lines: data.lines?.length ?? 0,
+        });
+        return document;
+      }),
     validate: (id: number): TradeDocument =>
-      transaction(() => validateTradeDocument(getDb(), id)),
+      transaction(() => {
+        const document = validateTradeDocument(getDb(), id);
+        recordAudit("validate", "trade_document", id, `Validation ${document.reference}`);
+        return document;
+      }),
     cancel: (id: number): TradeDocument =>
-      transaction(() => cancelTradeDocument(getDb(), id)),
+      transaction(() => {
+        const document = cancelTradeDocument(getDb(), id);
+        recordAudit("cancel", "trade_document", id, `Annulation ${document.reference}`);
+        return document;
+      }),
     remove: (id: number): void =>
-      transaction(() => removeTradeDocument(getDb(), id)),
+      transaction(() => {
+        removeTradeDocument(getDb(), id);
+        recordAudit("remove", "trade_document", id, `Suppression document #${id}`);
+      }),
     payments: (documentId: number): TradePayment[] => listTradePayments(getDb(), documentId),
     addPayment: (data: CreateTradePaymentInput): TradePayment =>
-      transaction(() => addTradePayment(getDb(), data)),
+      transaction(() => {
+        const payment = addTradePayment(getDb(), data);
+        recordAudit(
+          "add_payment",
+          "trade_payment",
+          payment.id,
+          `Paiement de ${payment.amount} sur document #${data.document_id}`,
+          data,
+        );
+        return payment;
+      }),
     removePayment: (documentId: number, paymentId: number): void =>
-      transaction(() => removeTradePayment(getDb(), documentId, paymentId)),
+      transaction(() => {
+        removeTradePayment(getDb(), documentId, paymentId);
+        recordAudit(
+          "remove_payment",
+          "trade_payment",
+          paymentId,
+          `Suppression paiement #${paymentId} du document #${documentId}`,
+        );
+      }),
+  },
+
+  audit: {
+    list: (limit?: number): AuditLogEntry[] => listAudit(getDb(), limit),
   },
 };

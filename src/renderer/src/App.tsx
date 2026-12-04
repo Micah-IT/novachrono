@@ -12,6 +12,7 @@ import {
   unitFields,
 } from "./catalog/fields";
 import { CrudPage } from "./components/CrudPage";
+import AuditPage from "./components/AuditPage";
 import InventoryPage from "./components/InventoryPage";
 import LotPricesPage from "./components/LotPricesPage";
 import StockPage from "./components/StockPage";
@@ -30,7 +31,8 @@ type PageKey =
   | "purchases"
   | "sales"
   | "lotPrices"
-  | "partners";
+  | "partners"
+  | "audit";
 
 interface NavGroup {
   label: string;
@@ -71,10 +73,17 @@ const navGroups: NavGroup[] = [
       { key: "partners", label: "Tiers" },
     ],
   },
+  {
+    label: "Système",
+    items: [{ key: "audit", label: "Journal d'audit" }],
+  },
 ];
 
 function findGroup(key: PageKey): string {
-  return navGroups.find((group) => group.items.some((item) => item.key === key))?.label ?? navGroups[0].label;
+  return (
+    navGroups.find((group) => group.items.some((item) => item.key === key))?.label ??
+    navGroups[0].label
+  );
 }
 
 export default function App() {
@@ -108,19 +117,59 @@ export default function App() {
 
   function renderPage() {
     if (current === "categories") {
-      return <CrudPage key={current} title="Catégories" subtitle="Hiérarchie simple de catégories" resource={api.categories} fields={categoryFields} />;
+      return (
+        <CrudPage
+          key={current}
+          title="Catégories"
+          subtitle="Hiérarchie simple de catégories"
+          resource={api.categories}
+          fields={categoryFields}
+        />
+      );
     }
     if (current === "units") {
-      return <CrudPage key={current} title="Unités" subtitle="Unités de base des articles" resource={api.units} fields={unitFields} />;
+      return (
+        <CrudPage
+          key={current}
+          title="Unités"
+          subtitle="Unités de base des articles"
+          resource={api.units}
+          fields={unitFields}
+        />
+      );
     }
     if (current === "packaging") {
-      return <CrudPage key={current} title="Conditionnement" subtitle="Unité, paquet, boîte, carton..." resource={api.packaging} fields={packagingFields} />;
+      return (
+        <CrudPage
+          key={current}
+          title="Conditionnement"
+          subtitle="Unité, paquet, boîte, carton..."
+          resource={api.packaging}
+          fields={packagingFields}
+        />
+      );
     }
     if (current === "articlePackaging") {
-      return <CrudPage key={current} title="Conditionnement imbriqué" subtitle="1 boîte = 5 paquets, 1 paquet = 10 pièces..." resource={api.articlePackaging} fields={articlePackagingFields} />;
+      return (
+        <CrudPage
+          key={current}
+          title="Conditionnement imbriqué"
+          subtitle="1 boîte = 5 paquets, 1 paquet = 10 pièces..."
+          resource={api.articlePackaging}
+          fields={articlePackagingFields}
+        />
+      );
     }
     if (current === "articleConsumptions") {
-      return <CrudPage key={current} title="Consommations" subtitle="Articles consommés par un service : impression, reliure..." resource={api.articleConsumptions} fields={articleConsumptionFields} />;
+      return (
+        <CrudPage
+          key={current}
+          title="Consommations"
+          subtitle="Articles consommés par un service : impression, reliure..."
+          resource={api.articleConsumptions}
+          fields={articleConsumptionFields}
+        />
+      );
     }
     if (current === "stock") {
       return <StockPage key={current} />;
@@ -129,10 +178,26 @@ export default function App() {
       return <InventoryPage key={current} />;
     }
     if (current === "stockLocations") {
-      return <CrudPage key={current} title="Emplacements" subtitle="Magasin, atelier, dépôt... un stock FIFO par emplacement" resource={api.stockLocations} fields={stockLocationFields} />;
+      return (
+        <CrudPage
+          key={current}
+          title="Emplacements"
+          subtitle="Magasin, atelier, dépôt... un stock FIFO par emplacement"
+          resource={api.stockLocations}
+          fields={stockLocationFields}
+        />
+      );
     }
     if (current === "partners") {
-      return <CrudPage key={current} title="Tiers" subtitle="Fournisseurs et clients" resource={api.partners} fields={partnerFields} />;
+      return (
+        <CrudPage
+          key={current}
+          title="Tiers"
+          subtitle="Fournisseurs et clients"
+          resource={api.partners}
+          fields={partnerFields}
+        />
+      );
     }
     if (current === "purchases") {
       return <TradePage key={current} kind="purchase" />;
@@ -143,7 +208,18 @@ export default function App() {
     if (current === "lotPrices") {
       return <LotPricesPage key={current} />;
     }
-    return <CrudPage key={current} title="Catalogue" subtitle="Articles, prix de vente, seuil de stock et catégorie" resource={api.articles} fields={articleFields} />;
+    if (current === "audit") {
+      return <AuditPage key={current} />;
+    }
+    return (
+      <CrudPage
+        key={current}
+        title="Catalogue"
+        subtitle="Articles, prix de vente, seuil de stock et catégorie"
+        resource={api.articles}
+        fields={articleFields}
+      />
+    );
   }
 
   return (

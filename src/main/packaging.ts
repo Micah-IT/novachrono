@@ -32,9 +32,7 @@ export function recalculateArticlePackaging(db: DatabaseSync, articleId: number)
     .all(articleId) as { id: number }[];
 
   const cache = new Map<number, number>();
-  const update = db.prepare(
-    "UPDATE article_packaging SET base_unit_factor = ? WHERE id = ?",
-  );
+  const update = db.prepare("UPDATE article_packaging SET base_unit_factor = ? WHERE id = ?");
 
   for (const row of rows) {
     update.run(computeFactor(db, row.id, new Set(), cache), row.id);
@@ -42,8 +40,8 @@ export function recalculateArticlePackaging(db: DatabaseSync, articleId: number)
 }
 
 export function recalculateAllPackaging(db: DatabaseSync): void {
-  const rows = db
-    .prepare("SELECT DISTINCT article_id FROM article_packaging")
-    .all() as { article_id: number }[];
+  const rows = db.prepare("SELECT DISTINCT article_id FROM article_packaging").all() as {
+    article_id: number;
+  }[];
   for (const row of rows) recalculateArticlePackaging(db, row.article_id);
 }

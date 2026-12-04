@@ -7,6 +7,7 @@ import type {
   StockMovementView,
 } from "@shared/types";
 import { api } from "../../api";
+import { errorMessage } from "../../errors";
 import { Modal } from "../Modal";
 import {
   formatMoney,
@@ -34,13 +35,10 @@ export function EditMovementModal({
   onSaved,
 }: EditMovementModalProps) {
   const isService = movement.kind === "service";
-  const isTransfer =
-    movement.kind === "transfer_in" || movement.kind === "transfer_out";
+  const isTransfer = movement.kind === "transfer_in" || movement.kind === "transfer_out";
   const article = articles.find((item) => item.id === movement.article_id);
   const location = locations.find((item) => item.id === movement.location_id);
-  const articlePackagings = packagings.filter(
-    (item) => item.article_id === movement.article_id,
-  );
+  const articlePackagings = packagings.filter((item) => item.article_id === movement.article_id);
 
   const [packagingId, setPackagingId] = useState(
     movement.packaging_id ? String(movement.packaging_id) : "",
@@ -51,13 +49,9 @@ export function EditMovementModal({
       : movement.quantity_base;
   const [quantity, setQuantity] = useState(String(initialQuantity));
   const [unitPrice, setUnitPrice] = useState(
-    initialQuantity > 0
-      ? String(Number((movement.total_cost / initialQuantity).toFixed(6)))
-      : "0",
+    initialQuantity > 0 ? String(Number((movement.total_cost / initialQuantity).toFixed(6))) : "0",
   );
-  const [occurredAt, setOccurredAt] = useState(
-    toDateInputValue(movement.occurred_at),
-  );
+  const [occurredAt, setOccurredAt] = useState(toDateInputValue(movement.occurred_at));
   const [reference, setReference] = useState(movement.reference ?? "");
   const [existingReferences, setExistingReferences] = useState<string[]>([]);
   const [note, setNote] = useState(movement.note ?? "");
@@ -79,23 +73,17 @@ export function EditMovementModal({
     };
   }, [movement.article_id]);
 
-  const selectedPackaging = packagings.find(
-    (item) => item.id === Number(packagingId),
-  );
+  const selectedPackaging = packagings.find((item) => item.id === Number(packagingId));
   const factor = selectedPackaging?.base_unit_factor ?? 1;
   const quantityNumber = parseNumberSafe(quantity);
   const unitPriceNumber = parseNumberSafe(unitPrice);
-  const baseQuantity =
-    quantityNumber !== null && quantityNumber > 0 ? quantityNumber * factor : 0;
+  const baseQuantity = quantityNumber !== null && quantityNumber > 0 ? quantityNumber * factor : 0;
   const totalCost =
     quantityNumber !== null && quantityNumber > 0 && unitPriceNumber !== null
       ? unitPriceNumber * quantityNumber
       : 0;
-  const unitCost =
-    factor > 0 && unitPriceNumber !== null ? unitPriceNumber / factor : 0;
-  const unitLabel = selectedPackaging
-    ? selectedPackaging.name
-    : "unité de base";
+  const unitCost = factor > 0 && unitPriceNumber !== null ? unitPriceNumber / factor : 0;
+  const unitLabel = selectedPackaging ? selectedPackaging.name : "unité de base";
 
   async function submit(event: FormEvent): Promise<void> {
     event.preventDefault();
@@ -144,7 +132,7 @@ export function EditMovementModal({
       await onSaved();
       onClose();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      setError(errorMessage(reason));
     } finally {
       setBusy(false);
     }
@@ -175,8 +163,8 @@ export function EditMovementModal({
 
           {isService ? (
             <div className="form-hint">
-              La quantité consommée découle de la recette du service ; seules la
-              date, la référence et la note sont modifiables.
+              La quantité consommée découle de la recette du service ; seules la date, la référence
+              et la note sont modifiables.
             </div>
           ) : (
             <>
@@ -189,8 +177,7 @@ export function EditMovementModal({
                   <option value="">Unité de base</option>
                   {articlePackagings.map((packaging) => (
                     <option key={packaging.id} value={packaging.id}>
-                      {packaging.name} ({formatQuantity(packaging.base_unit_factor)}{" "}
-                      unités)
+                      {packaging.name} ({formatQuantity(packaging.base_unit_factor)} unités)
                     </option>
                   ))}
                 </select>
@@ -225,9 +212,8 @@ export function EditMovementModal({
                   </label>
                   {baseQuantity > 0 && unitPriceNumber !== null && (
                     <div className="form-hint">
-                      Total : {formatMoney(totalCost)} Ar ·{" "}
-                      {formatQuantity(baseQuantity)} unité(s) de base ·{" "}
-                      {formatMoney(unitCost)} Ar / unité de base.
+                      Total : {formatMoney(totalCost)} Ar · {formatQuantity(baseQuantity)} unité(s)
+                      de base · {formatMoney(unitCost)} Ar / unité de base.
                     </div>
                   )}
                 </>
@@ -248,9 +234,7 @@ export function EditMovementModal({
                 type="text"
                 list="edit-stock-references"
                 value={reference}
-                placeholder={
-                  movement.kind === "out" ? "Vide = FIFO" : "Nouvelle ou existante"
-                }
+                placeholder={movement.kind === "out" ? "Vide = FIFO" : "Nouvelle ou existante"}
                 onChange={(event) => setReference(event.target.value)}
               />
               <datalist id="edit-stock-references">
@@ -269,11 +253,7 @@ export function EditMovementModal({
 
           <label>
             <span>Note</span>
-            <textarea
-              rows={2}
-              value={note}
-              onChange={(event) => setNote(event.target.value)}
-            />
+            <textarea rows={2} value={note} onChange={(event) => setNote(event.target.value)} />
           </label>
 
           {error && <div className="error-banner">{error}</div>}

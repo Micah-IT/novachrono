@@ -47,13 +47,9 @@ export function LevelsTable({ rows, search, loading }: LevelsTableProps) {
                     {row.unit_name ? ` ${row.unit_name}` : ""}
                   </td>
                   <td className="num">{formatMoney(row.value)}</td>
-                  <td className="num">
-                    {row.min_stock > 0 ? formatQuantity(row.min_stock) : "—"}
-                  </td>
+                  <td className="num">{row.min_stock > 0 ? formatQuantity(row.min_stock) : "—"}</td>
                   <td>
-                    <span className={`stock-badge ${status.className}`}>
-                      {status.label}
-                    </span>
+                    <span className={`stock-badge ${status.className}`}>{status.label}</span>
                   </td>
                 </tr>
               );
