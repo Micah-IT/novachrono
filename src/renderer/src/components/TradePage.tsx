@@ -857,6 +857,18 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                       {doc.status === "draft" && (
                         <button
                           type="button"
+                          className="icon-action success"
+                          title="Valider"
+                          aria-label="Valider"
+                          disabled={busy}
+                          onClick={() => void validateDoc(doc.id)}
+                        >
+                          <CheckCircle2 size={16} />
+                        </button>
+                      )}
+                      {doc.status === "draft" && (
+                        <button
+                          type="button"
                           className="icon-action"
                           title="Modifier"
                           aria-label="Modifier"
@@ -1053,10 +1065,18 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                 <tbody>
                   {visibleDetailLines.map((line) => (
                     <tr key={line.id}>
-                      <td>{line.article_name}</td>
+                      <td title={line.article_name}>
+                        <span className="cell-strong">{line.article_name}</span>
+                      </td>
                       <td>{line.packaging_name ?? "Unité de base"}</td>
                       <td>
-                        {line.reference ?? (line.reference_locked ? "Sans référence" : "FIFO")}
+                        {line.reference ? (
+                          <span className="lot-ref">{line.reference}</span>
+                        ) : line.reference_locked ? (
+                          <span className="lot-ref is-empty">Sans référence</span>
+                        ) : (
+                          <span className="catalogue-tag">FIFO</span>
+                        )}
                       </td>
                       <td className="num">{fmtQty(line.quantity)}</td>
                       <td className="num">{fmtMoney(line.unit_price)}</td>
@@ -1232,15 +1252,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                       })
                     : "";
                   return (
-                    <div
-                      key={index}
-                      style={{
-                        display: "grid",
-                        gridTemplateColumns: "2fr 1.2fr 1.2fr 0.8fr 0.9fr auto",
-                        gap: 8,
-                        alignItems: "end",
-                      }}
-                    >
+                    <div key={index} className="trade-line-grid">
                       <label>
                         <span>Article</span>
                         <select

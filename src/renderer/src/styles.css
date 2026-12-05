@@ -781,6 +781,16 @@ button.with-icon {
   background: #eff6ff;
 }
 
+.icon-action.success {
+  color: #047857;
+}
+
+.icon-action.success:hover {
+  border-color: #bbf7d0;
+  color: #047857;
+  background: #ecfdf5;
+}
+
 .icon-action.danger {
   color: #dc2626;
 }
@@ -1591,8 +1601,38 @@ td.num.bad {
 
   .print-table {
     width: 100%;
+    table-layout: fixed;
     border-collapse: collapse;
     margin-top: 8px;
+  }
+
+  .print-table th:nth-child(1) {
+    width: 34%;
+  }
+
+  .print-table th:nth-child(2) {
+    width: 18%;
+  }
+
+  .print-table th:nth-child(3) {
+    width: 16%;
+  }
+
+  .print-table th:nth-child(4) {
+    width: 10%;
+  }
+
+  .print-table th:nth-child(5),
+  .print-table th:nth-child(6) {
+    width: 11%;
+  }
+
+  .print-table td {
+    overflow-wrap: anywhere;
+  }
+
+  .print-table td:first-child {
+    font-weight: 700;
   }
 
   .print-table th,
@@ -1679,9 +1719,26 @@ td.num.bad {
 
 .trade-table th:last-child,
 .trade-table td.actions {
-  width: 158px;
-  min-width: 158px;
-  max-width: 158px;
+  width: 214px;
+  min-width: 214px;
+  max-width: 214px;
+}
+
+.trade-line-grid {
+  display: grid;
+  grid-template-columns: 2.6fr 1.3fr 1.3fr 0.7fr 0.9fr auto;
+  gap: 8px;
+  align-items: end;
+}
+
+@media (max-width: 900px) {
+  .trade-line-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .trade-line-grid > .icon-action {
+    justify-self: end;
+  }
 }
 
 .payment-table th:last-child,
@@ -1698,11 +1755,12 @@ td.num.bad {
 .trade-detail-table th:first-child,
 .trade-detail-table td:first-child {
   position: static;
-  width: auto;
-  min-width: 0;
-  max-width: 320px;
+  width: 36%;
+  min-width: 280px;
+  max-width: none;
   padding: 12px 14px;
   box-shadow: none;
+  white-space: normal;
 }
 
 .trade-detail-table th:last-child {
