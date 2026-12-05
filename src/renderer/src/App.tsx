@@ -15,6 +15,7 @@ import { CrudPage } from "./components/CrudPage";
 import AuditPage from "./components/AuditPage";
 import BackupPage from "./components/BackupPage";
 import CashPage from "./components/CashPage";
+import CompanySettingsPage from "./components/CompanySettingsPage";
 import DashboardPage from "./components/DashboardPage";
 import InventoryPage from "./components/InventoryPage";
 import LotPricesPage from "./components/LotPricesPage";
@@ -40,7 +41,8 @@ type PageKey =
   | "lotPrices"
   | "partners"
   | "audit"
-  | "backups";
+  | "backups"
+  | "company";
 
 interface NavGroup {
   label: string;
@@ -92,6 +94,7 @@ const navGroups: NavGroup[] = [
   {
     label: "Système",
     items: [
+      { key: "company", label: "Entreprise" },
       { key: "backups", label: "Sauvegardes" },
       { key: "audit", label: "Journal d'audit" },
     ],
@@ -235,6 +238,9 @@ export default function App() {
     }
     if (current === "lotPrices") {
       return <LotPricesPage key={current} />;
+    }
+    if (current === "company") {
+      return <CompanySettingsPage key={current} />;
     }
     if (current === "audit") {
       return <AuditPage key={current} />;

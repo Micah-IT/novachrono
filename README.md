@@ -32,6 +32,13 @@ visibles. La fenêtre ne descend pas sous 600 × 600 px. Le parent d'un niveau e
 limité à l'article courant et exclut le niveau lui-même ainsi que ses
 descendants : les cycles sont impossibles.
 
+## Configuration entreprise
+
+Le menu **Système > Entreprise** permet de renseigner les informations de
+l'entreprise (nom, adresse, téléphone, e-mail, NIF, STAT, RCS). Ces informations
+sont affichées dans l'en-tête des bons d'achat / bons de vente imprimés ou
+exportés en PDF.
+
 ## Prix de vente et paiement immédiat
 
 Le prix de vente d'un article se saisit dans le catalogue, en **prix unitaire de

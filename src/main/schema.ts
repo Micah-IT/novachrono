@@ -273,4 +273,19 @@ CREATE TABLE IF NOT EXISTS audit_log (
 
 CREATE INDEX IF NOT EXISTS idx_audit_log_occurred ON audit_log(occurred_at);
 CREATE INDEX IF NOT EXISTS idx_audit_log_entity ON audit_log(entity, entity_id);
+
+-- Configuration entreprise (singleton, ligne id = 1).
+CREATE TABLE IF NOT EXISTS company_settings (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  name TEXT NOT NULL DEFAULT 'NovaChrono',
+  address TEXT,
+  phone TEXT,
+  email TEXT,
+  nif TEXT,
+  stat TEXT,
+  rcs TEXT,
+  logo TEXT,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+INSERT OR IGNORE INTO company_settings (id, name) VALUES (1, 'NovaChrono');
 `;

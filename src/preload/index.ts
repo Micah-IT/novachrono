@@ -11,6 +11,8 @@ import type {
   CashMovement,
   Category,
   CloseCashDayInput,
+  CompanySettings,
+  CompanySettingsInput,
   CreateCashMovementInput,
   CreateInventorySessionInput,
   CreateTradeDocumentInput,
@@ -165,6 +167,11 @@ const api: Api = {
       ipcRenderer.invoke("cash:close", id, data) as Promise<CashDayView>,
     addMovement: (data: CreateCashMovementInput) =>
       ipcRenderer.invoke("cash:addMovement", data) as Promise<CashMovement>,
+  },
+  company: {
+    get: () => ipcRenderer.invoke("company:get") as Promise<CompanySettings>,
+    update: (data: CompanySettingsInput) =>
+      ipcRenderer.invoke("company:update", data) as Promise<CompanySettings>,
   },
 };
 

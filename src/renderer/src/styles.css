@@ -898,6 +898,25 @@ td.empty {
   overflow: auto;
 }
 
+.form-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.form-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 900px) {
+  .form-grid-2,
+  .form-grid-3 {
+    grid-template-columns: 1fr;
+  }
+}
+
 .form label {
   display: flex;
   flex-direction: column;
@@ -951,6 +970,15 @@ td.empty {
   padding: 14px 18px;
   border-top: 1px solid #e5e7eb;
   background: #f9fafb;
+}
+
+.dashboard-panel > .form {
+  flex: 0 0 auto;
+  min-height: auto;
+}
+
+.dashboard-panel > .form > .form-fields {
+  overflow: visible;
 }
 
 @media (max-width: 1000px) {
@@ -1554,8 +1582,16 @@ td.num.bad {
   }
 
   .print-head span {
+    display: block;
     color: #4b5563;
     font-size: 11px;
+    margin-top: 2px;
+  }
+
+  .print-company-ids {
+    margin-top: 4px;
+    font-size: 9px;
+    color: #6b7280;
   }
 
   .print-doc-title {

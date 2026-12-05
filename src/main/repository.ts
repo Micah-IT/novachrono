@@ -46,6 +46,7 @@ import {
   listCashDays,
   openCashDay,
 } from "./cash";
+import { getCompanySettings, updateCompanySettings } from "./company";
 import type {
   Article,
   ArticleConsumption,
@@ -56,6 +57,8 @@ import type {
   CashMovement,
   Category,
   CloseCashDayInput,
+  CompanySettings,
+  CompanySettingsInput,
   CreateCashMovementInput,
   CreateInventorySessionInput,
   CreateTradeDocumentInput,
@@ -248,6 +251,7 @@ const ENTITY_LABEL: Record<string, string> = {
   inventory_session: "session d'inventaire",
   trade_document: "document commercial",
   trade_payment: "paiement",
+  company_settings: "configuration entreprise",
 };
 
 function recordAudit(
@@ -1082,6 +1086,25 @@ export const repository = {
           movement,
         );
         return movement;
+      }),
+  },
+
+  company: {
+    get: (): CompanySettings => getCompanySettings(getDb()),
+    update: (data: CompanySettingsInput): CompanySettings =>
+      transaction(() => {
+        const before = getCompanySettings(getDb());
+        const after = updateCompanySettings(getDb(), data);
+        recordAudit(
+          "update",
+          "company_settings",
+          1,
+          "Mise à jour de la configuration entreprise",
+          data,
+          before,
+          after,
+        );
+        return after;
       }),
   },
 };

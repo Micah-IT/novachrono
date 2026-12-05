@@ -603,6 +603,26 @@ export interface CashApi {
   addMovement(data: CreateCashMovementInput): Promise<CashMovement>;
 }
 
+export interface CompanySettings {
+  id: number;
+  name: string;
+  address: string | null;
+  phone: string | null;
+  email: string | null;
+  nif: string | null;
+  stat: string | null;
+  rcs: string | null;
+  logo: string | null;
+  updated_at: string;
+}
+
+export type CompanySettingsInput = Omit<CompanySettings, "id" | "updated_at">;
+
+export interface CompanyApi {
+  get(): Promise<CompanySettings>;
+  update(data: CompanySettingsInput): Promise<CompanySettings>;
+}
+
 export type NewStockLocation = Omit<StockLocation, "id">;
 
 export type NewCategory = Omit<Category, "id">;
@@ -637,4 +657,5 @@ export interface Api {
   dashboard: DashboardApi;
   backup: BackupApi;
   cash: CashApi;
+  company: CompanyApi;
 }

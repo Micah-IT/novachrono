@@ -132,6 +132,9 @@ export function registerIpc(): void {
   handle("cash:close", (_event, id, data) => repository.cash.close(id as number, data as never));
   handle("cash:addMovement", (_event, data) => repository.cash.addMovement(data as never));
 
+  handle("company:get", () => repository.company.get());
+  handle("company:update", (_event, data) => repository.company.update(data as never));
+
   handle("pdf:saveTrade", async (event, reference): Promise<PdfResult> => {
     const win = BrowserWindow.fromWebContents(event.sender);
     const options = {

@@ -15,6 +15,7 @@ import type {
   Article,
   ArticlePackaging,
   CashDayView,
+  CompanySettings,
   LotSalePriceView,
   Partner,
   StockLocation,
@@ -136,6 +137,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
   const [lotPrices, setLotPrices] = useState<LotSalePriceView[]>([]);
   const [refsByArticle, setRefsByArticle] = useState<Record<number, string[]>>({});
   const [cashDay, setCashDay] = useState<CashDayView | null>(null);
+  const [company, setCompany] = useState<CompanySettings | null>(null);
 
   const [docSearch, setDocSearch] = useState("");
   const [docSort, setDocSort] = useState<{
@@ -154,7 +156,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
   const [linePageSize, setLinePageSize] = useState(10);
 
   const load = useCallback(async () => {
-    const [d, p, l, a, pk, lp, cash] = await Promise.all([
+    const [d, p, l, a, pk, lp, cash, companySettings] = await Promise.all([
       api.trade.documents(kind),
       api.partners.list(),
       api.stockLocations.list(),
@@ -162,6 +164,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
       api.articlePackaging.list(),
       api.lotPrices.list(),
       api.cash.current(),
+      api.company.get(),
     ]);
     setDocs(d);
     setPartners(p);
@@ -170,6 +173,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
     setPackagings(pk);
     setLotPrices(lp);
     setCashDay(cash);
+    setCompany(companySettings);
   }, [kind]);
 
   const loadDetail = useCallback(async (id: number) => {
@@ -1639,8 +1643,20 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
           <article className="print-sheet">
             <header className="print-head">
               <div>
-                <h1>NovaChrono</h1>
-                <span>Catalogue &amp; stock</span>
+                <h1>{company?.name?.trim() || "NovaChrono"}</h1>
+                {company?.address && <span>{company.address}</span>}
+                {(company?.phone || company?.email) && (
+                  <span>{[company.phone, company.email].filter(Boolean).join(" · ")}</span>
+                )}
+                {(company?.nif || company?.stat || company?.rcs) && (
+                  <span className="print-company-ids">
+                    {company.nif ? `NIF : ${company.nif}` : ""}
+                    {company.nif && (company.stat || company.rcs) ? " · " : ""}
+                    {company.stat ? `STAT : ${company.stat}` : ""}
+                    {company.stat && company.rcs ? " · " : ""}
+                    {company.rcs ? `RCS : ${company.rcs}` : ""}
+                  </span>
+                )}
               </div>
               <div className="print-doc-title">
                 <h2>{isPurchase ? "Bon d'achat" : "Bon de vente"}</h2>
@@ -1725,7 +1741,9 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                 <strong>{fmtMoney(pdfData.document.total_amount)}</strong>
               </div>
             </div>
-            <footer className="print-footer">Document généré par NovaChrono</footer>
+            <footer className="print-footer">
+              Document généré par {company?.name?.trim() || "NovaChrono"}
+            </footer>
           </article>,
           document.body,
         )}

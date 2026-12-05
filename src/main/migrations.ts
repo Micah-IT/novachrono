@@ -379,6 +379,27 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    version: 17,
+    name: "company-settings",
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS company_settings (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          name TEXT NOT NULL DEFAULT 'NovaChrono',
+          address TEXT,
+          phone TEXT,
+          email TEXT,
+          nif TEXT,
+          stat TEXT,
+          rcs TEXT,
+          logo TEXT,
+          updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        INSERT OR IGNORE INTO company_settings (id, name) VALUES (1, 'NovaChrono');
+      `);
+    },
+  },
 ];
 
 export function migrate(db: DatabaseSync, options: MigrateOptions): MigrateResult {
