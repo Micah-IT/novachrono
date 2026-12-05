@@ -18,7 +18,9 @@ const SCHEMA = readFileSync(new URL("../src/main/schema.ts", import.meta.url), "
 )?.[1];
 if (!SCHEMA) throw new Error("SCHEMA introuvable dans schema.ts");
 
-function openDay(db, businessDate = "2026-12-04") {
+const TODAY = new Date().toISOString().slice(0, 10);
+
+function openDay(db, businessDate = TODAY) {
   db.prepare(
     "INSERT INTO cash_days (business_date, status, opening_amount) VALUES (?, 'open', 0)",
   ).run(businessDate);
@@ -344,7 +346,7 @@ test("les paiements sont plafonnés au reste à payer et recalculent le statut",
   const db = createDb();
   const sale = createSale(db, { quantity: 10, unit_price: 5 });
 
-  const first = addTradePayment(db, { document_id: sale.id, amount: 20, paid_at: "2026-01-01" });
+  const first = addTradePayment(db, { document_id: sale.id, amount: 20, paid_at: TODAY });
   assert.equal(first.amount, 20);
   assert.equal(
     db.prepare("SELECT payment_status FROM trade_documents WHERE id = ?").get(sale.id)
@@ -352,7 +354,7 @@ test("les paiements sont plafonnés au reste à payer et recalculent le statut",
     "partial",
   );
 
-  addTradePayment(db, { document_id: sale.id, amount: 30, paid_at: "2026-01-02" });
+  addTradePayment(db, { document_id: sale.id, amount: 30, paid_at: TODAY });
   assert.equal(
     db.prepare("SELECT payment_status FROM trade_documents WHERE id = ?").get(sale.id)
       .payment_status,
@@ -360,11 +362,11 @@ test("les paiements sont plafonnés au reste à payer et recalculent le statut",
   );
 
   assert.throws(
-    () => addTradePayment(db, { document_id: sale.id, amount: 1, paid_at: "2026-01-03" }),
+    () => addTradePayment(db, { document_id: sale.id, amount: 1, paid_at: TODAY }),
     /dépasse le reste à payer/,
   );
   assert.throws(
-    () => addTradePayment(db, { document_id: sale.id, amount: 0, paid_at: "2026-01-03" }),
+    () => addTradePayment(db, { document_id: sale.id, amount: 0, paid_at: TODAY }),
     /supérieur à 0/,
   );
 
@@ -389,6 +391,33 @@ test("les paiements sont plafonnés au reste à payer et recalculent le statut",
   db.close();
 });
 
+test("un paiement ne peut être daté que sur la journée de caisse ouverte", () => {
+  const db = createDb();
+  const sale = createSale(db);
+  assert.throws(
+    () => addTradePayment(db, { document_id: sale.id, amount: 10, paid_at: "2020-01-01" }),
+    /journée ouverte est celle du/,
+  );
+  db.close();
+});
+
+test("un paiement d'une journée clôturée est verrouillé", () => {
+  const db = createDb();
+  const sale = createSale(db);
+  const payment = addTradePayment(db, { document_id: sale.id, amount: 10, paid_at: TODAY });
+
+  db.prepare("UPDATE cash_days SET status = 'closed' WHERE business_date = ?").run(TODAY);
+  assert.throws(
+    () => removeTradePayment(db, sale.id, payment.id),
+    /journée de caisse du .* est clôturée/,
+  );
+  assert.equal(
+    db.prepare("SELECT COUNT(*) AS n FROM trade_payments WHERE document_id = ?").get(sale.id).n,
+    1,
+  );
+  db.close();
+});
+
 test("un document annulé refuse les paiements et ne peut plus être validé", () => {
   const db = createDb();
   const sale = createSale(db);
@@ -397,7 +426,7 @@ test("un document annulé refuse les paiements et ne peut plus être validé", (
 
   assert.throws(() => validateTradeDocument(db, sale.id), /Seul un brouillon/);
   assert.throws(
-    () => addTradePayment(db, { document_id: sale.id, amount: 1, paid_at: "2026-01-01" }),
+    () => addTradePayment(db, { document_id: sale.id, amount: 1, paid_at: TODAY }),
     /document annulé/,
   );
   db.close();
@@ -416,7 +445,7 @@ test("seul un brouillon peut être annulé ou supprimé", () => {
 test("supprimer un brouillon supprime ses lignes et paiements", () => {
   const db = createDb();
   const sale = createSale(db);
-  addTradePayment(db, { document_id: sale.id, amount: 10, paid_at: "2026-01-01" });
+  addTradePayment(db, { document_id: sale.id, amount: 10, paid_at: TODAY });
 
   removeTradeDocument(db, sale.id);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM trade_documents").get().n, 0);

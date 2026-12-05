@@ -14,6 +14,7 @@ import {
 import type {
   Article,
   ArticlePackaging,
+  CashDayView,
   LotSalePriceView,
   Partner,
   StockLocation,
@@ -134,6 +135,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
   const [lots, setLots] = useState<StockLot[]>([]);
   const [lotPrices, setLotPrices] = useState<LotSalePriceView[]>([]);
   const [refsByArticle, setRefsByArticle] = useState<Record<number, string[]>>({});
+  const [cashDay, setCashDay] = useState<CashDayView | null>(null);
 
   const [docSearch, setDocSearch] = useState("");
   const [docSort, setDocSort] = useState<{
@@ -152,13 +154,14 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
   const [linePageSize, setLinePageSize] = useState(10);
 
   const load = useCallback(async () => {
-    const [d, p, l, a, pk, lp] = await Promise.all([
+    const [d, p, l, a, pk, lp, cash] = await Promise.all([
       api.trade.documents(kind),
       api.partners.list(),
       api.stockLocations.list(),
       api.articles.list(),
       api.articlePackaging.list(),
       api.lotPrices.list(),
+      api.cash.current(),
     ]);
     setDocs(d);
     setPartners(p);
@@ -166,6 +169,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
     setArticles(a);
     setPackagings(pk);
     setLotPrices(lp);
+    setCashDay(cash);
   }, [kind]);
 
   const loadDetail = useCallback(async (id: number) => {
@@ -365,7 +369,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
     setLines([emptyLine()]);
     setPayNow(false);
     setPayNowAmount("");
-    setPayNowDate(new Date().toISOString().slice(0, 10));
+    setPayNowDate(cashDay?.business_date ?? new Date().toISOString().slice(0, 10));
     setPayNowNote("");
     setShowForm(true);
   }
@@ -604,7 +608,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
     setPaymentDoc(doc);
     setPayments([]);
     setPaymentAmount("");
-    setPaymentDate(new Date().toISOString().slice(0, 10));
+    setPaymentDate(cashDay?.business_date ?? new Date().toISOString().slice(0, 10));
     setPaymentNote("");
     setBusy(true);
     setError("");
@@ -1399,7 +1403,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                         setPayNow(checked);
                         if (checked) {
                           setPayNowAmount("");
-                          setPayNowDate(date);
+                          setPayNowDate(cashDay?.business_date ?? date);
                         }
                       }}
                     />
@@ -1412,8 +1416,15 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                         <input
                           type="date"
                           value={payNowDate}
+                          min={cashDay?.business_date ?? undefined}
+                          max={cashDay?.business_date ?? undefined}
                           onChange={(e) => setPayNowDate(e.target.value)}
                         />
+                        {cashDay && (
+                          <span className="form-hint">
+                            Journée ouverte du {fmtDate(cashDay.business_date)}
+                          </span>
+                        )}
                       </label>
                       <label>
                         <span>Montant encaissé (Ar)</span>
@@ -1569,8 +1580,15 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                   <input
                     type="date"
                     value={paymentDate}
+                    min={cashDay?.business_date ?? undefined}
+                    max={cashDay?.business_date ?? undefined}
                     onChange={(e) => setPaymentDate(e.target.value)}
                   />
+                  {cashDay && (
+                    <span className="form-hint">
+                      Journée ouverte du {fmtDate(cashDay.business_date)}
+                    </span>
+                  )}
                 </label>
                 <label>
                   <span>Montant (Ar)</span>

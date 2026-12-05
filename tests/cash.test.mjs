@@ -68,13 +68,12 @@ test("ouverture de journée : une seule journée ouverte à la fois", () => {
   db.close();
 });
 
-test("les paiements sont affectés automatiquement par date au théorique", () => {
+test("les paiements de la journée ouverte alimentent le théorique", () => {
   const db = createDb();
   openCashDay(db, { business_date: "2026-12-04", opening_amount: 100 });
 
   seedSaleWithPayment(db, "2026-12-04", 500);
   seedPurchaseWithPayment(db, "2026-12-04", 200);
-  seedSaleWithPayment(db, "2026-12-05", 999); // autre date, ignoré
 
   addCashMovement(db, {
     day_id: 1,
@@ -101,6 +100,23 @@ test("les paiements sont affectés automatiquement par date au théorique", () =
   assert.equal(closed.closing_theoretical, 420);
   assert.equal(closed.closing_counted, 400);
   assert.equal(closed.difference, -20);
+  db.close();
+});
+
+test("un paiement ne peut être daté que sur la journée ouverte", () => {
+  const db = createDb();
+  openCashDay(db, { business_date: "2026-12-04", opening_amount: 0 });
+  const doc = createTradeDocument(db, {
+    kind: "sale",
+    partner_id: 2,
+    location_id: 1,
+    date: "2026-12-05",
+    lines: [{ article_id: 1, packaging_id: null, quantity: 1, unit_price: 10 }],
+  });
+  assert.throws(
+    () => addTradePayment(db, { document_id: doc.id, amount: 10, paid_at: "2026-12-05" }),
+    /journée ouverte est celle du 2026-12-04/,
+  );
   db.close();
 });
 

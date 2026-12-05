@@ -61,6 +61,12 @@ vide encaisse le total exact, y compris après découpage FIFO. La vente reste e
 brouillon : il faut encore la **valider** pour sortir le stock. Les paiements
 restent consultables depuis le bouton **Paiements**.
 
+Un paiement est rattaché à la **journée de caisse de sa date d'encaissement** :
+il ne peut être enregistré que sur la journée ouverte, et devient définitif dès
+que cette journée est clôturée. Pour corriger une journée clôturée, passer un
+**mouvement de caisse correctif** sur la journée ouverte plutôt que de supprimer
+l'historique.
+
 ## Consommations par service
 
 La page **Consommations** associe à un article ou service les articles qu'il

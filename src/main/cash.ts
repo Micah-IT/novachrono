@@ -145,6 +145,43 @@ export function requireOpenCashDay(db: DatabaseSync): CashDay {
   return day;
 }
 
+export function getCashDayByDate(db: DatabaseSync, businessDate: string): CashDay | null {
+  return (
+    (db
+      .prepare("SELECT * FROM cash_days WHERE business_date = ? ORDER BY id DESC LIMIT 1")
+      .get(businessDate) as unknown as CashDay | undefined) ?? null
+  );
+}
+
+/**
+ * Un paiement appartient à la journée de caisse de sa date d'encaissement.
+ * Il ne peut être enregistré que si cette journée est celle qui est ouverte.
+ */
+export function requireOpenCashDayForDate(db: DatabaseSync, businessDate: string): CashDay {
+  const open = requireOpenCashDay(db);
+  if (open.business_date !== businessDate) {
+    throw domainError(
+      "CONFLICT",
+      `La journée ouverte est celle du ${open.business_date}. Un paiement ne peut être daté que sur la journée ouverte.`,
+    );
+  }
+  return open;
+}
+
+/**
+ * Un paiement reste modifiable/supprimable tant que sa journée n'est pas clôturée.
+ * Les paiements orphelins (antérieurs à la caisse) restent supprimables.
+ */
+export function assertPaymentDayNotClosed(db: DatabaseSync, businessDate: string): void {
+  const day = getCashDayByDate(db, businessDate);
+  if (day && day.status !== "open") {
+    throw domainError(
+      "CONFLICT",
+      `La journée de caisse du ${businessDate} est clôturée : ce paiement est verrouillé. Passez un mouvement correctif sur la journée ouverte.`,
+    );
+  }
+}
+
 export function listCashDays(db: DatabaseSync, limit = 30): CashDayView[] {
   const requested = Number.isFinite(limit) ? Math.floor(limit) : 30;
   const safeLimit = Math.max(1, Math.min(200, requested));

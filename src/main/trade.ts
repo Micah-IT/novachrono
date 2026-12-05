@@ -1,5 +1,9 @@
 import type { DatabaseSync } from "node:sqlite";
-import { requireOpenCashDay } from "./cash.ts";
+import {
+  assertPaymentDayNotClosed,
+  requireOpenCashDay,
+  requireOpenCashDayForDate,
+} from "./cash.ts";
 import type {
   CreateTradeDocumentInput,
   CreateTradePaymentInput,
@@ -400,14 +404,11 @@ export function createTradeDocument(
       if (amount > roundQuantity(created.total_amount) + 0.0001) {
         throw new Error("Le paiement dépasse le total du document.");
       }
+      const paidAt = normalizeDate(input.payment.paid_at || date);
+      requireOpenCashDayForDate(db, paidAt);
       db.prepare(
         "INSERT INTO trade_payments (document_id, amount, paid_at, note) VALUES (?, ?, ?, ?)",
-      ).run(
-        id,
-        amount,
-        normalizeDate(input.payment.paid_at || date),
-        input.payment.note?.trim() || null,
-      );
+      ).run(id, amount, paidAt, input.payment.note?.trim() || null);
       refreshDocumentPayment(db, id);
     }
     return getDocument(db, id);
@@ -573,7 +574,6 @@ export function listTradePayments(db: DatabaseSync, documentId: number): TradePa
 
 export function addTradePayment(db: DatabaseSync, input: CreateTradePaymentInput): TradePayment {
   return withSavepoint(db, () => {
-    requireOpenCashDay(db);
     const doc = getDocument(db, input.document_id);
     if (doc.status === "cancelled") {
       throw new Error("Impossible d'ajouter un paiement à un document annulé.");
@@ -589,6 +589,7 @@ export function addTradePayment(db: DatabaseSync, input: CreateTradePaymentInput
       throw new Error(`Le montant dépasse le reste à payer (${remaining.toFixed(2)}).`);
     }
     const paidAt = normalizeDate(input.paid_at);
+    requireOpenCashDayForDate(db, paidAt);
     const info = db
       .prepare(
         "INSERT INTO trade_payments (document_id, amount, paid_at, note) VALUES (?, ?, ?, ?)",
@@ -605,9 +606,10 @@ export function addTradePayment(db: DatabaseSync, input: CreateTradePaymentInput
 export function removeTradePayment(db: DatabaseSync, documentId: number, paymentId: number): void {
   withSavepoint(db, () => {
     const payment = db
-      .prepare("SELECT id FROM trade_payments WHERE id = ? AND document_id = ?")
-      .get(paymentId, documentId);
+      .prepare("SELECT id, paid_at FROM trade_payments WHERE id = ? AND document_id = ?")
+      .get(paymentId, documentId) as { id: number; paid_at: string } | undefined;
     if (!payment) throw new Error("Paiement introuvable.");
+    assertPaymentDayNotClosed(db, payment.paid_at);
     db.prepare("DELETE FROM trade_payments WHERE id = ?").run(paymentId);
     refreshDocumentPayment(db, documentId);
   });
@@ -618,6 +620,12 @@ export function removeTradeDocument(db: DatabaseSync, id: number): void {
     const doc = getDocument(db, id);
     if (doc.status === "validated") {
       throw new Error("Impossible de supprimer un document validé.");
+    }
+    const paymentDates = db
+      .prepare("SELECT DISTINCT paid_at FROM trade_payments WHERE document_id = ?")
+      .all(id) as unknown as { paid_at: string }[];
+    for (const payment of paymentDates) {
+      assertPaymentDayNotClosed(db, payment.paid_at);
     }
     db.prepare("DELETE FROM trade_documents WHERE id = ?").run(id);
   });
