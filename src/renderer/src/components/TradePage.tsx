@@ -398,7 +398,18 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
 
   async function refresh(id = selectedId) {
     await load();
-    if (id !== null) await loadDetail(id).catch(() => setSelectedId(null));
+    if (id !== null) {
+      setSelectedId(id);
+      await loadDetail(id).catch(() => {
+        setSelectedId(null);
+        setDetail(null);
+      });
+    }
+  }
+
+  function closeDetail() {
+    setSelectedId(null);
+    setDetail(null);
   }
 
   function salePriceFor(articleId: number, packagingId: number): string {
@@ -580,7 +591,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
     setError("");
     try {
       await api.trade.remove(id);
-      if (selectedId === id) setSelectedId(null);
+      if (selectedId === id) closeDetail();
       await load();
     } catch (r) {
       setError(errorMessage(r));
@@ -969,10 +980,10 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
         </div>
       </div>
 
-      {selected && detail && (
+      {selectedId !== null && selected && detail && (
         <Modal
           title={`${selected.reference} — ${selected.partner_name}`}
-          onClose={() => setSelectedId(null)}
+          onClose={closeDetail}
           wide
         >
           <div className="modal-content">
