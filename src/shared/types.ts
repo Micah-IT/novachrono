@@ -349,6 +349,8 @@ export interface TradeDocumentView extends TradeDocument {
 export interface TradeLineView extends TradeLine {
   article_name: string;
   packaging_name: string | null;
+  /** Unité de base de l'article (affichée quand aucun conditionnement n'est utilisé). */
+  unit_name: string | null;
 }
 
 export type NewPartner = Omit<Partner, "id">;

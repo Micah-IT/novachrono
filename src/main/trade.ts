@@ -340,9 +340,10 @@ export function getTradeDocument(
   if (!document) throw new Error("Document introuvable.");
   const lines = db
     .prepare(
-      `SELECT tl.*, a.name AS article_name, ap.name AS packaging_name
+      `SELECT tl.*, a.name AS article_name, ap.name AS packaging_name, u.name AS unit_name
        FROM trade_lines tl
        JOIN articles a ON a.id = tl.article_id
+       LEFT JOIN units u ON u.id = a.unit_id
        LEFT JOIN article_packaging ap ON ap.id = tl.packaging_id
        WHERE tl.document_id = ?
        ORDER BY tl.id`,

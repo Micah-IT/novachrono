@@ -1068,15 +1068,11 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                       <td title={line.article_name}>
                         <span className="cell-strong">{line.article_name}</span>
                       </td>
-                      <td>{line.packaging_name ?? "Unité de base"}</td>
+                      <td>{line.packaging_name ?? line.unit_name ?? "Unité de base"}</td>
                       <td>
                         {line.reference ? (
                           <span className="lot-ref">{line.reference}</span>
-                        ) : line.reference_locked ? (
-                          <span className="lot-ref is-empty">Sans référence</span>
-                        ) : (
-                          <span className="catalogue-tag">FIFO</span>
-                        )}
+                        ) : null}
                       </td>
                       <td className="num">{fmtQty(line.quantity)}</td>
                       <td className="num">{fmtMoney(line.unit_price)}</td>
@@ -1671,8 +1667,8 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                 {pdfData.lines.map((line) => (
                   <tr key={line.id}>
                     <td>{line.article_name}</td>
-                    <td>{line.packaging_name ?? "Unité de base"}</td>
-                    <td>{line.reference ?? (line.reference_locked ? "Sans référence" : "FIFO")}</td>
+                    <td>{line.packaging_name ?? line.unit_name ?? "Unité de base"}</td>
+                    <td>{line.reference ?? ""}</td>
                     <td className="num">{fmtQty(line.quantity)}</td>
                     <td className="num">{fmtMoney(line.unit_price)}</td>
                     <td className="num">{fmtMoney(line.line_total)}</td>
