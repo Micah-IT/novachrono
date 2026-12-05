@@ -146,6 +146,33 @@ export default function BackupPage() {
         avant toute restauration.
       </div>
 
+      <div className="summary-strip">
+        <div className="summary-item tone-info">
+          <span className="summary-label">Sauvegardes</span>
+          <span className="summary-value">{backups.length}</span>
+          <span className="summary-detail">Fichiers disponibles localement</span>
+        </div>
+        <div className="summary-item">
+          <span className="summary-label">Taille totale</span>
+          <span className="summary-value">
+            {formatBytes(backups.reduce((sum, entry) => sum + entry.size, 0))}
+          </span>
+          <span className="summary-detail">Espace occupé sur le disque</span>
+        </div>
+        <div className="summary-item tone-success">
+          <span className="summary-label">Dernière</span>
+          <span className="summary-value">
+            {backups.length > 0 ? formatDate(backups[0].created_at) : "—"}
+          </span>
+          <span className="summary-detail">Sauvegarde la plus récente</span>
+        </div>
+        <div className="summary-item tone-warn">
+          <span className="summary-label">Restauration</span>
+          <span className="summary-value">Sécurisée</span>
+          <span className="summary-detail">Copie de sécurité avant remplacement</span>
+        </div>
+      </div>
+
       <div className="card">
         <div className="table-scroll">
           <table className="stock-table">

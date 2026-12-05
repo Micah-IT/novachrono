@@ -17,6 +17,7 @@ import { LotsTable } from "./stock/LotsTable";
 import { MovementsTable } from "./stock/MovementsTable";
 import { OperationModal } from "./stock/OperationModal";
 import type { StockOperation, StockTab } from "./stock/stock-format";
+import { formatMoney, statusOf } from "./stock/stock-format";
 
 export default function StockPage() {
   const [levels, setLevels] = useState<StockLevel[]>([]);
@@ -113,6 +114,21 @@ export default function StockPage() {
       setBusy(false);
     }
   }
+
+  const stockStats = useMemo(() => {
+    let value = 0;
+    let low = 0;
+    let out = 0;
+    const articles = new Set<number>();
+    for (const level of levels) {
+      value += level.value;
+      articles.add(level.article_id);
+      const status = statusOf(level);
+      if (status.className === "low") low += 1;
+      else if (status.className === "out") out += 1;
+    }
+    return { value, articles: articles.size, low, out };
+  }, [levels]);
 
   return (
     <div className="stock-page">
@@ -225,6 +241,33 @@ export default function StockPage() {
           Marquez au moins un article « Suivi stock » dans le catalogue pour commencer.
         </div>
       )}
+
+      <div className="summary-strip">
+        <div className="summary-item tone-success">
+          <span className="summary-label">Valeur du stock</span>
+          <span className="summary-value">{formatMoney(stockStats.value)}</span>
+          <span className="summary-detail">Valorisation FIFO des niveaux</span>
+        </div>
+        <div className="summary-item tone-info">
+          <span className="summary-label">Articles en stock</span>
+          <span className="summary-value">{stockStats.articles}</span>
+          <span className="summary-detail">Articles avec un niveau suivi</span>
+        </div>
+        <div
+          className={`summary-item ${stockStats.low > 0 ? "tone-warn" : "tone-success"}`}
+        >
+          <span className="summary-label">Sous le seuil</span>
+          <span className="summary-value">{stockStats.low}</span>
+          <span className="summary-detail">Niveaux à réapprovisionner</span>
+        </div>
+        <div
+          className={`summary-item ${stockStats.out > 0 ? "tone-danger" : "tone-success"}`}
+        >
+          <span className="summary-label">En rupture</span>
+          <span className="summary-value">{stockStats.out}</span>
+          <span className="summary-detail">Niveaux à quantité nulle</span>
+        </div>
+      </div>
 
       {tab === "levels" ? (
         <LevelsTable rows={levels} search={search} loading={loading} />

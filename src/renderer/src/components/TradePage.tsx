@@ -690,6 +690,15 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
     [lines],
   );
 
+  const docStats = useMemo(() => {
+    const drafts = docs.filter((doc) => doc.status === "draft").length;
+    const validated = docs.filter((doc) => doc.status === "validated").length;
+    const outstanding = docs
+      .filter((doc) => doc.status !== "cancelled")
+      .reduce((sum, doc) => sum + Math.max(0, doc.total_amount - doc.paid_amount), 0);
+    return { total: docs.length, drafts, validated, outstanding };
+  }, [docs]);
+
   const selected = detail?.document;
 
   return (
@@ -722,6 +731,35 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
           {locations.length === 0 ? "un emplacement" : ""}.
         </div>
       )}
+
+      <div className="summary-strip">
+        <div className="summary-item tone-info">
+          <span className="summary-label">Documents</span>
+          <span className="summary-value">{docStats.total}</span>
+          <span className="summary-detail">Tous statuts confondus</span>
+        </div>
+        <div className="summary-item">
+          <span className="summary-label">Brouillons</span>
+          <span className="summary-value">{docStats.drafts}</span>
+          <span className="summary-detail">En attente de validation</span>
+        </div>
+        <div className="summary-item tone-success">
+          <span className="summary-label">Validés</span>
+          <span className="summary-value">{docStats.validated}</span>
+          <span className="summary-detail">Stock déjà mis à jour</span>
+        </div>
+        <div
+          className={`summary-item ${
+            docStats.outstanding > 0 ? "tone-warn" : "tone-success"
+          }`}
+        >
+          <span className="summary-label">
+            {isPurchase ? "Reste à payer" : "Reste à encaisser"}
+          </span>
+          <span className="summary-value">{fmtMoney(docStats.outstanding)}</span>
+          <span className="summary-detail">Documents non annulés</span>
+        </div>
+      </div>
 
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="table-toolbar">
@@ -784,7 +822,9 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                     </button>
                   </td>
                   <td>{fmtDate(doc.date)}</td>
-                  <td title={doc.partner_name}>{doc.partner_name}</td>
+                  <td title={doc.partner_name}>
+                    <span className="cell-strong">{doc.partner_name}</span>
+                  </td>
                   <td>{doc.location_name}</td>
                   <td>
                     <span
@@ -794,13 +834,23 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                     </span>
                   </td>
                   <td className="num">{doc.line_count}</td>
-                  <td className="num">{fmtMoney(doc.total_amount)}</td>
+                  <td className="num">
+                    <span className="money-strong">{fmtMoney(doc.total_amount)}</span>
+                  </td>
                   <td>
-                    <span
-                      className={`stock-badge ${doc.payment_status === "paid" ? "ok" : doc.payment_status === "partial" ? "low" : "out"}`}
-                    >
-                      {PAYMENT[doc.payment_status] ?? doc.payment_status}
-                    </span>
+                    <div className="payment-cell">
+                      <span
+                        className={`stock-badge ${doc.payment_status === "paid" ? "ok" : doc.payment_status === "partial" ? "low" : "out"}`}
+                      >
+                        {PAYMENT[doc.payment_status] ?? doc.payment_status}
+                      </span>
+                      {doc.status !== "cancelled" &&
+                        doc.total_amount - doc.paid_amount > 0.005 && (
+                          <small className="money-warn">
+                            Reste {fmtMoney(doc.total_amount - doc.paid_amount)}
+                          </small>
+                        )}
+                    </div>
                   </td>
                   <td className="actions">
                     <div className="row-actions">

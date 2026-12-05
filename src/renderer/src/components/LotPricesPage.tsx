@@ -19,6 +19,7 @@ interface LotRow {
   article_name: string;
   reference: string | null;
   quantity_base: number;
+  unit_name: string | null;
 }
 
 interface PriceDraft {
@@ -99,6 +100,7 @@ export default function LotPricesPage() {
           article_name: detail.article_name,
           reference: detail.reference,
           quantity_base: detail.quantity_base,
+          unit_name: detail.unit_name,
         });
       }
     }
@@ -112,6 +114,7 @@ export default function LotPricesPage() {
           article_name: price.article_name,
           reference: price.reference,
           quantity_base: 0,
+          unit_name: null,
         });
       }
     }
@@ -140,6 +143,12 @@ export default function LotPricesPage() {
     }
     return map;
   }, [prices]);
+
+  const stats = useMemo(() => {
+    const custom = rows.filter((row) => (pricesByLot.get(row.key)?.length ?? 0) > 0).length;
+    const out = rows.filter((row) => row.quantity_base <= 0).length;
+    return { lots: rows.length, custom, catalog: rows.length - custom, out };
+  }, [rows, pricesByLot]);
 
   function openEditor(row: LotRow) {
     const article = articleById.get(row.article_id);
@@ -217,6 +226,8 @@ export default function LotPricesPage() {
     }
   }
 
+  const customDraftCount = drafts.filter((draft) => draft.value.trim() !== "").length;
+
   return (
     <div className="stock-page">
       <div className="page-header">
@@ -236,8 +247,31 @@ export default function LotPricesPage() {
 
       {error && <div className="error-banner">{error}</div>}
       <div className="info-banner">
-        Un prix laissé vide utilise le prix du catalogue. Si une vente traverse plusieurs lots, elle
-        est automatiquement découpée par lot et par prix.
+        Un prix laissé vide utilise le <strong>prix du catalogue</strong>. Si une vente traverse
+        plusieurs lots, elle est automatiquement découpée par lot et par prix.
+      </div>
+
+      <div className="summary-strip">
+        <div className="summary-item tone-info">
+          <span className="summary-label">Lots suivis</span>
+          <span className="summary-value">{stats.lots}</span>
+          <span className="summary-detail">Articles et références confondus</span>
+        </div>
+        <div className="summary-item tone-success">
+          <span className="summary-label">Prix personnalisés</span>
+          <span className="summary-value">{stats.custom}</span>
+          <span className="summary-detail">Lots avec au moins un prix dédié</span>
+        </div>
+        <div className="summary-item">
+          <span className="summary-label">Prix catalogue</span>
+          <span className="summary-value">{stats.catalog}</span>
+          <span className="summary-detail">Aucun prix de lot explicite</span>
+        </div>
+        <div className={`summary-item ${stats.out > 0 ? "tone-danger" : "tone-success"}`}>
+          <span className="summary-label">Lots épuisés</span>
+          <span className="summary-value">{stats.out}</span>
+          <span className="summary-detail">Prix conservés mais stock nul</span>
+        </div>
       </div>
 
       <div className="card">
@@ -257,17 +291,34 @@ export default function LotPricesPage() {
                 const lotPrices = pricesByLot.get(row.key) ?? [];
                 return (
                   <tr key={row.key}>
-                    <td>{row.article_name}</td>
-                    <td>{row.reference ?? "Sans référence"}</td>
-                    <td className="num">{fmtQty(row.quantity_base)}</td>
+                    <td>
+                      <span className="cell-strong">{row.article_name}</span>
+                    </td>
+                    <td>
+                      <span className={`lot-ref${row.reference ? "" : " is-empty"}`}>
+                        {row.reference ?? "Sans référence"}
+                      </span>
+                    </td>
+                    <td className="num">
+                      {row.quantity_base > 0 ? (
+                        <strong>
+                          {fmtQty(row.quantity_base)}
+                          {row.unit_name ? ` ${row.unit_name}` : ""}
+                        </strong>
+                      ) : (
+                        <span className="stock-badge out">Épuisé</span>
+                      )}
+                    </td>
                     <td>
                       {lotPrices.length === 0 ? (
-                        <span className="muted">Prix du catalogue</span>
+                        <span className="catalogue-tag">Prix du catalogue</span>
                       ) : (
                         <div className="price-chips">
                           {lotPrices.map((price) => (
                             <span className="price-chip" key={price.id}>
-                              {price.packaging_name ?? "Unité de base"} :{" "}
+                              <span className="price-chip-label">
+                                {price.packaging_name ?? "Unité de base"}
+                              </span>
                               <strong>{fmtMoney(price.unit_price)}</strong>
                             </span>
                           ))}
@@ -319,26 +370,57 @@ export default function LotPricesPage() {
                   <span className="num">Prix catalogue</span>
                   <span className="num">Prix du lot (Ar)</span>
                 </div>
-                {drafts.map((draft, index) => (
-                  <div className="price-grid-row" key={draft.packaging_id ?? "base"}>
-                    <span>{draft.label}</span>
-                    <span className="num muted">{fmtMoney(draft.catalog_price)}</span>
-                    <input
-                      type="number"
-                      min="0"
-                      step="any"
-                      placeholder={String(Math.round(draft.catalog_price * 100) / 100)}
-                      value={draft.value}
-                      onChange={(event) =>
-                        setDrafts((current) =>
-                          current.map((item, itemIndex) =>
-                            itemIndex === index ? { ...item, value: event.target.value } : item,
-                          ),
-                        )
-                      }
-                    />
-                  </div>
-                ))}
+                {drafts.map((draft, index) => {
+                  const raw = draft.value.trim();
+                  const value = raw === "" ? null : Number(raw.replace(",", "."));
+                  const custom = raw !== "";
+                  const delta =
+                    value !== null && Number.isFinite(value) && draft.catalog_price > 0
+                      ? ((value - draft.catalog_price) / draft.catalog_price) * 100
+                      : null;
+                  return (
+                    <div
+                      className={`price-grid-row${custom ? " is-custom" : ""}`}
+                      key={draft.packaging_id ?? "base"}
+                    >
+                      <span className="price-label">{draft.label}</span>
+                      <span className="num muted price-catalog">
+                        <span>{fmtMoney(draft.catalog_price)}</span>
+                        {delta !== null && (
+                          <span
+                            className={`price-delta ${
+                              delta > 0.01 ? "up" : delta < -0.01 ? "down" : "flat"
+                            }`}
+                          >
+                            {delta > 0 ? "+" : ""}
+                            {delta.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %
+                          </span>
+                        )}
+                      </span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        placeholder={String(Math.round(draft.catalog_price * 100) / 100)}
+                        value={draft.value}
+                        onChange={(event) =>
+                          setDrafts((current) =>
+                            current.map((item, itemIndex) =>
+                              itemIndex === index ? { ...item, value: event.target.value } : item,
+                            ),
+                          )
+                        }
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="form-hint">
+                {customDraftCount === 0
+                  ? "Tous les conditionnements utilisent le prix du catalogue."
+                  : `${customDraftCount} conditionnement${
+                      customDraftCount > 1 ? "s" : ""
+                    } avec un prix de lot spécifique.`}
               </div>
             </div>
             <footer className="form-actions">

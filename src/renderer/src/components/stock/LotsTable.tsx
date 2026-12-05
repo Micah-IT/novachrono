@@ -48,19 +48,29 @@ export function LotsTable({ rows, search, loading }: LotsTableProps) {
               <tr
                 key={`${row.article_id}-${row.location_id}-${row.reference ?? ""}-${row.unit_cost_base}`}
               >
-                <td title={row.article_name}>{row.article_name}</td>
-                <td title={row.reference ?? ""}>{row.reference ?? "Sans référence"}</td>
+                <td title={row.article_name}>
+                  <span className="cell-strong">{row.article_name}</span>
+                </td>
+                <td title={row.reference ?? ""}>
+                  <span className={`lot-ref${row.reference ? "" : " is-empty"}`}>
+                    {row.reference ?? "Sans référence"}
+                  </span>
+                </td>
                 <td title={row.location_name}>{row.location_name}</td>
                 <td title={row.opened_at}>{formatDate(row.opened_at)}</td>
                 <td className="num">
-                  {formatQuantity(row.quantity_base)}
-                  {row.unit_name ? ` ${row.unit_name}` : ""}
+                  <strong>
+                    {formatQuantity(row.quantity_base)}
+                    {row.unit_name ? ` ${row.unit_name}` : ""}
+                  </strong>
                 </td>
                 <td className="num">
                   {formatMoney(row.unit_cost_base)}
                   {row.unit_name ? ` / ${row.unit_name}` : ""}
                 </td>
-                <td className="num">{formatMoney(row.value)}</td>
+                <td className="num">
+                  <span className="money-strong">{formatMoney(row.value)}</span>
+                </td>
               </tr>
             ))}
             {filtered.length === 0 && (

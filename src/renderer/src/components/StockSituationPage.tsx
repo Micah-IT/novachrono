@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { AlertTriangle, Package, RefreshCw, Wallet, XCircle } from "lucide-react";
 import type { StockLevel } from "@shared/types";
 import { api } from "../api";
 import { errorMessage } from "../errors";
@@ -136,9 +136,12 @@ export default function StockSituationPage() {
       {error && <div className="error-banner">{error}</div>}
 
       <div className="dashboard-grid dashboard-grid-compact">
-        <article className="dashboard-stat dashboard-stat-default">
+        <article className="dashboard-stat dashboard-stat-success">
           <div className="dashboard-stat-head">
             <span>Valeur totale</span>
+            <span className="dashboard-stat-icon">
+              <Wallet size={16} />
+            </span>
           </div>
           <strong className="dashboard-stat-value">{formatMoney(totals.totalValue)}</strong>
           <span className="dashboard-stat-detail">Valorisation FIFO des couches en stock</span>
@@ -146,6 +149,9 @@ export default function StockSituationPage() {
         <article className="dashboard-stat dashboard-stat-default">
           <div className="dashboard-stat-head">
             <span>Articles suivis</span>
+            <span className="dashboard-stat-icon">
+              <Package size={16} />
+            </span>
           </div>
           <strong className="dashboard-stat-value">{totals.articleCount}</strong>
           <span className="dashboard-stat-detail">Articles stockables</span>
@@ -155,6 +161,9 @@ export default function StockSituationPage() {
         >
           <div className="dashboard-stat-head">
             <span>Sous le seuil</span>
+            <span className="dashboard-stat-icon">
+              <AlertTriangle size={16} />
+            </span>
           </div>
           <strong className="dashboard-stat-value">{totals.lowStock}</strong>
           <span className="dashboard-stat-detail">Articles à réapprovisionner</span>
@@ -164,6 +173,9 @@ export default function StockSituationPage() {
         >
           <div className="dashboard-stat-head">
             <span>En rupture</span>
+            <span className="dashboard-stat-icon">
+              <XCircle size={16} />
+            </span>
           </div>
           <strong className="dashboard-stat-value">{totals.outOfStock}</strong>
           <span className="dashboard-stat-detail">Quantité totale nulle</span>

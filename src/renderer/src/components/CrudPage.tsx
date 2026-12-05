@@ -390,7 +390,10 @@ export function CrudPage<T extends { id: number }, C>({
     <div className="crud-page">
       <div className="page-header">
         <div className="page-heading">
-          <h1>{title}</h1>
+          <h1>
+            {title}
+            <span className="count-pill">{sorted.length}</span>
+          </h1>
           <p>{subtitle}</p>
         </div>
         <div className="page-spacer" />

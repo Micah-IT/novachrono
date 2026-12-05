@@ -42,7 +42,7 @@ function StatCard(props: {
   value: string;
   detail: string;
   icon: ReactNode;
-  tone?: "default" | "warn" | "danger" | "success";
+  tone?: "default" | "warn" | "danger" | "success" | "info";
 }) {
   return (
     <article className={`dashboard-stat dashboard-stat-${props.tone ?? "default"}`}>
@@ -128,6 +128,7 @@ export default function DashboardPage() {
               value={formatMoney(data.sales_month.total)}
               detail={`${data.sales_month.count} document(s) depuis le ${new Date(`${data.month_start}T00:00:00`).toLocaleDateString("fr-FR")}`}
               icon={<ArrowUpRight size={18} />}
+              tone="info"
             />
             <StatCard
               label="Achats du jour"
@@ -146,27 +147,28 @@ export default function DashboardPage() {
               value={formatMoney(data.receivables.total)}
               detail={`${data.receivables.count} vente(s) non soldée(s)`}
               icon={<Wallet size={18} />}
-              tone={data.receivables.total > 0 ? "warn" : "default"}
+              tone={data.receivables.total > 0 ? "warn" : "success"}
             />
             <StatCard
               label="Reste à payer"
               value={formatMoney(data.payables.total)}
               detail={`${data.payables.count} achat(s) non soldé(s)`}
               icon={<Wallet size={18} />}
-              tone={data.payables.total > 0 ? "warn" : "default"}
+              tone={data.payables.total > 0 ? "warn" : "success"}
             />
             <StatCard
               label="Valeur du stock"
               value={formatMoney(data.stock.value)}
               detail={`${data.stock.article_count} article(s) en stock`}
               icon={<Package size={18} />}
+              tone="info"
             />
             <StatCard
               label="Alertes stock"
               value={String(data.stock.low_stock_count)}
               detail={`${data.stock.out_of_stock_count} article(s) en rupture`}
               icon={<AlertTriangle size={18} />}
-              tone={data.stock.low_stock_count > 0 ? "danger" : "default"}
+              tone={data.stock.low_stock_count > 0 ? "danger" : "success"}
             />
           </div>
 
@@ -188,8 +190,10 @@ export default function DashboardPage() {
                   </thead>
                   <tbody>
                     {data.low_stock.map((row) => (
-                      <tr key={row.article_id}>
-                        <td>{row.article_name}</td>
+                      <tr key={row.article_id} className="row-low">
+                        <td>
+                          <span className="cell-strong">{row.article_name}</span>
+                        </td>
                         <td className="num">
                           {formatQuantity(row.quantity_base)}
                           {row.unit_name ? ` ${row.unit_name}` : ""}
@@ -229,12 +233,16 @@ export default function DashboardPage() {
                   <tbody>
                     {data.top_articles.map((row) => (
                       <tr key={row.article_id}>
-                        <td>{row.article_name}</td>
+                        <td>
+                          <span className="cell-strong">{row.article_name}</span>
+                        </td>
                         <td className="num">
                           {formatQuantity(row.quantity)}
                           {row.unit_name ? ` ${row.unit_name}` : ""}
                         </td>
-                        <td className="num">{formatMoney(row.revenue)}</td>
+                        <td className="num">
+                          <span className="money-strong">{formatMoney(row.revenue)}</span>
+                        </td>
                       </tr>
                     ))}
                     {data.top_articles.length === 0 && (

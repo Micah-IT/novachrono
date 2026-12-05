@@ -1,5 +1,14 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { Lock, LockOpen, Plus, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  Coins,
+  Lock,
+  LockOpen,
+  Plus,
+  RefreshCw,
+  Wallet,
+} from "lucide-react";
 import type { CashDayDetail, CashDayView, CashMovementKind } from "@shared/types";
 import { api } from "../api";
 import { errorMessage } from "../errors";
@@ -25,11 +34,18 @@ function formatDate(value: string): string {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString("fr-FR");
 }
 
-function SummaryCard(props: { label: string; value: string; detail?: string; tone?: string }) {
+function SummaryCard(props: {
+  label: string;
+  value: string;
+  detail?: string;
+  tone?: string;
+  icon?: ReactNode;
+}) {
   return (
     <article className={`dashboard-stat dashboard-stat-${props.tone ?? "default"}`}>
       <div className="dashboard-stat-head">
         <span>{props.label}</span>
+        {props.icon && <span className="dashboard-stat-icon">{props.icon}</span>}
       </div>
       <strong className="dashboard-stat-value">{props.value}</strong>
       {props.detail && <span className="dashboard-stat-detail">{props.detail}</span>}
@@ -261,28 +277,33 @@ export default function CashPage() {
               label="Fond de caisse"
               value={formatMoney(detail.day.opening_amount)}
               detail={`Ouverte le ${formatDateTime(detail.day.opened_at)}`}
+              icon={<Wallet size={18} />}
             />
             <SummaryCard
               label="Ventes encaissées"
               value={formatMoney(detail.day.summary.sales_in)}
               detail={`Date ${formatDate(detail.day.business_date)}`}
               tone="success"
+              icon={<ArrowUpRight size={18} />}
             />
             <SummaryCard
               label="Achats payés"
               value={formatMoney(detail.day.summary.purchases_out)}
               detail="Sorties liées aux achats"
+              icon={<ArrowDownLeft size={18} />}
             />
             <SummaryCard
               label="Mouvements manuels"
               value={formatMoney(detail.day.summary.manual_in - detail.day.summary.manual_out)}
               detail={`+${formatMoney(detail.day.summary.manual_in)} / -${formatMoney(detail.day.summary.manual_out)}`}
+              icon={<Plus size={18} />}
             />
             <SummaryCard
               label="Théorique caisse"
               value={formatMoney(detail.day.summary.expected)}
               detail="Fond + entrées - sorties"
               tone="warn"
+              icon={<Coins size={18} />}
             />
           </div>
 
@@ -402,11 +423,25 @@ export default function CashPage() {
                   {detail.movements.map((movement) => (
                     <tr key={movement.id}>
                       <td>{formatDateTime(movement.occurred_at)}</td>
-                      <td>{movement.kind === "in" ? "Entrée" : "Sortie"}</td>
-                      <td>{movement.reason}</td>
+                      <td>
+                        <span
+                          className={`stock-badge ${
+                            movement.kind === "in" ? "ok" : "out"
+                          }`}
+                        >
+                          {movement.kind === "in" ? "Entrée" : "Sortie"}
+                        </span>
+                      </td>
+                      <td>
+                        <span className="cell-strong">{movement.reason}</span>
+                      </td>
                       <td className="num">
-                        {movement.kind === "out" ? "-" : ""}
-                        {formatMoney(movement.amount)}
+                        <span
+                          className={movement.kind === "out" ? "money-danger" : "money-ok"}
+                        >
+                          {movement.kind === "out" ? "−" : "+"}
+                          {formatMoney(movement.amount)}
+                        </span>
                       </td>
                       <td>{movement.note ?? "—"}</td>
                     </tr>
@@ -446,14 +481,31 @@ export default function CashPage() {
               {history.map((day) => (
                 <tr key={day.id}>
                   <td>{formatDate(day.business_date)}</td>
-                  <td>{day.status === "open" ? "Ouverte" : "Clôturée"}</td>
+                  <td>
+                    <span
+                      className={`stock-badge ${day.status === "open" ? "low" : "ok"}`}
+                    >
+                      {day.status === "open" ? "Ouverte" : "Clôturée"}
+                    </span>
+                  </td>
                   <td className="num">{formatMoney(day.opening_amount)}</td>
                   <td className="num">{formatMoney(day.summary.expected)}</td>
                   <td className="num">
                     {day.closing_counted === null ? "—" : formatMoney(day.closing_counted)}
                   </td>
                   <td className="num">
-                    {day.difference === null ? "—" : formatMoney(day.difference)}
+                    {day.difference === null ? (
+                      "—"
+                    ) : Math.abs(day.difference) < 0.005 ? (
+                      <span className="money-ok">0,00 Ar</span>
+                    ) : (
+                      <span
+                        className={day.difference > 0 ? "money-warn" : "money-danger"}
+                      >
+                        {day.difference > 0 ? "+" : ""}
+                        {formatMoney(day.difference)}
+                      </span>
+                    )}
                   </td>
                 </tr>
               ))}

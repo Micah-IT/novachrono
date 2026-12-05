@@ -253,6 +253,12 @@ export default function App() {
     );
   }
 
+  const currentItem =
+    navGroups.flatMap((group) => group.items).find((item) => item.key === current) ??
+    navGroups[0].items[0];
+  const currentGroup =
+    navGroups.find((group) => group.items.some((item) => item.key === current)) ?? navGroups[0];
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -300,7 +306,9 @@ export default function App() {
         <header className="topbar">
           <div className="topbar-title">
             <strong>NovaChrono</strong>
-            <span>Catalogue • Conditionnement • Stock</span>
+            <span>
+              {currentGroup.label} · {currentItem.label}
+            </span>
           </div>
           <div className="page-spacer" />
           <span className="badge">Base locale</span>

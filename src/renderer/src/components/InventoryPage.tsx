@@ -406,6 +406,15 @@ export default function InventoryPage() {
 
   const selected = detail?.session;
 
+  const sessionStats = useMemo(() => {
+    const open = sessions.filter(
+      (session) => session.status === "draft" || session.status === "in_progress",
+    ).length;
+    const validated = sessions.filter((session) => session.status === "validated").length;
+    const discrepancies = sessions.reduce((sum, session) => sum + session.discrepancy_count, 0);
+    return { total: sessions.length, open, validated, discrepancies };
+  }, [sessions]);
+
   return (
     <div className="stock-page">
       <div className="page-header">
@@ -430,6 +439,33 @@ export default function InventoryPage() {
           Créez d'abord un emplacement dans <strong>Emplacements</strong>.
         </div>
       )}
+
+      <div className="summary-strip">
+        <div className="summary-item tone-info">
+          <span className="summary-label">Sessions</span>
+          <span className="summary-value">{sessionStats.total}</span>
+          <span className="summary-detail">Inventaires enregistrés</span>
+        </div>
+        <div className={`summary-item ${sessionStats.open > 0 ? "tone-warn" : ""}`}>
+          <span className="summary-label">En cours</span>
+          <span className="summary-value">{sessionStats.open}</span>
+          <span className="summary-detail">Brouillons et comptages ouverts</span>
+        </div>
+        <div className="summary-item tone-success">
+          <span className="summary-label">Validées</span>
+          <span className="summary-value">{sessionStats.validated}</span>
+          <span className="summary-detail">Stock ajusté après comptage</span>
+        </div>
+        <div
+          className={`summary-item ${
+            sessionStats.discrepancies > 0 ? "tone-danger" : "tone-success"
+          }`}
+        >
+          <span className="summary-label">Écarts cumulés</span>
+          <span className="summary-value">{sessionStats.discrepancies}</span>
+          <span className="summary-detail">Lignes comptées différentes du théorique</span>
+        </div>
+      </div>
 
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="table-toolbar">
@@ -725,10 +761,14 @@ export default function InventoryPage() {
                     return (
                       <tr key={line.id}>
                         <td title={line.article_name}>
-                          {line.article_name}
+                          <span className="cell-strong">{line.article_name}</span>
                           {line.unit_name ? <small> ({line.unit_name})</small> : null}
                         </td>
-                        <td>{line.lot_reference ?? "Sans référence"}</td>
+                        <td>
+                          <span className={`lot-ref${line.lot_reference ? "" : " is-empty"}`}>
+                            {line.lot_reference ?? "Sans référence"}
+                          </span>
+                        </td>
                         <td className="num">{fmtQty(line.expected_base)}</td>
                         <td className="num">
                           {selected.status === "in_progress" ? (
@@ -750,7 +790,15 @@ export default function InventoryPage() {
                           )}
                         </td>
                         <td className={`num ${deltaClass}`}>
-                          {delta === null ? "—" : fmtQty(delta)}
+                          {delta === null ? (
+                            "—"
+                          ) : Math.abs(delta) < 1e-9 ? (
+                            <span className="muted">0</span>
+                          ) : (
+                            <span className={`stock-badge ${delta > 0 ? "info" : "out"}`}>
+                              {delta > 0 ? `+${fmtQty(delta)}` : fmtQty(delta)}
+                            </span>
+                          )}
                         </td>
                         <td>
                           {selected.status === "in_progress" ? (

@@ -39,14 +39,23 @@ export function LevelsTable({ rows, search, loading }: LevelsTableProps) {
             {filtered.map((row) => {
               const status = statusOf(row);
               return (
-                <tr key={`${row.article_id}-${row.location_id}`}>
-                  <td title={row.article_name}>{row.article_name}</td>
+                <tr
+                  key={`${row.article_id}-${row.location_id}`}
+                  className={status.className === "out" ? "row-out" : status.className === "low" ? "row-low" : undefined}
+                >
+                  <td title={row.article_name}>
+                    <span className="cell-strong">{row.article_name}</span>
+                  </td>
                   <td title={row.location_name}>{row.location_name}</td>
                   <td className="num">
-                    {formatQuantity(row.quantity_base)}
-                    {row.unit_name ? ` ${row.unit_name}` : ""}
+                    <strong>
+                      {formatQuantity(row.quantity_base)}
+                      {row.unit_name ? ` ${row.unit_name}` : ""}
+                    </strong>
                   </td>
-                  <td className="num">{formatMoney(row.value)}</td>
+                  <td className="num">
+                    <span className="money-strong">{formatMoney(row.value)}</span>
+                  </td>
                   <td className="num">{row.min_stock > 0 ? formatQuantity(row.min_stock) : "—"}</td>
                   <td>
                     <span className={`stock-badge ${status.className}`}>{status.label}</span>

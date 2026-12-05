@@ -22,6 +22,24 @@ const ACTION_LABELS: Record<string, string> = {
   remove_payment: "Paiement supprimé",
 };
 
+const ACTION_TONE: Record<string, string> = {
+  create: "info",
+  update: "neutral",
+  remove: "out",
+  validate: "ok",
+  cancel: "out",
+  start: "info",
+  update_lines: "neutral",
+  receive: "ok",
+  issue: "low",
+  transfer: "info",
+  run_service: "low",
+  set_price: "info",
+  clear_price: "low",
+  add_payment: "ok",
+  remove_payment: "out",
+};
+
 const ENTITY_LABELS: Record<string, string> = {
   articles: "Article",
   article_packaging: "Conditionnement",
@@ -146,7 +164,11 @@ export default function AuditPage() {
               {filtered.map((entry) => (
                 <tr key={entry.id}>
                   <td>{formatTimestamp(entry.occurred_at)}</td>
-                  <td>{ACTION_LABELS[entry.action] ?? entry.action}</td>
+                  <td>
+                    <span className={`stock-badge ${ACTION_TONE[entry.action] ?? "neutral"}`}>
+                      {ACTION_LABELS[entry.action] ?? entry.action}
+                    </span>
+                  </td>
                   <td>
                     {ENTITY_LABELS[entry.entity] ?? entry.entity}
                     {entry.entity_id ? ` #${entry.entity_id}` : ""}
