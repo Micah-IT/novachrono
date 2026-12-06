@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pencil, Tags } from "lucide-react";
 import type { Article, ArticlePackaging, LotSalePriceView, StockLotDetail } from "@shared/types";
 import { api } from "../api";
+import { useAuth } from "../auth";
 import { errorMessage } from "../errors";
 import { Modal } from "./Modal";
 
@@ -42,6 +43,8 @@ function catalogPrice(article: Article, packaging: ArticlePackaging | null): num
 }
 
 export default function LotPricesPage() {
+  const { can } = useAuth();
+  const canManage = can("lotPrices.manage");
   const [lotDetails, setLotDetails] = useState<StockLotDetail[]>([]);
   const [prices, setPrices] = useState<LotSalePriceView[]>([]);
   const [articles, setArticles] = useState<Article[]>([]);
@@ -326,15 +329,17 @@ export default function LotPricesPage() {
                       )}
                     </td>
                     <td className="actions">
-                      <div className="row-actions">
-                        <button
-                          type="button"
-                          className="secondary with-icon"
-                          onClick={() => openEditor(row)}
-                        >
-                          <Pencil size={15} /> Prix
-                        </button>
-                      </div>
+                      {canManage && (
+                        <div className="row-actions">
+                          <button
+                            type="button"
+                            className="secondary with-icon"
+                            onClick={() => openEditor(row)}
+                          >
+                            <Pencil size={15} /> Prix
+                          </button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 );

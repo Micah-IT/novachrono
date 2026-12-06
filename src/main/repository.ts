@@ -47,6 +47,7 @@ import {
   openCashDay,
 } from "./cash";
 import { getCompanySettings, updateCompanySettings } from "./company";
+import { currentActor } from "./auth";
 import type {
   Article,
   ArticleConsumption,
@@ -264,7 +265,7 @@ function recordAudit(
   after?: unknown,
 ): void {
   writeAudit(getDb(), {
-    actor: "local",
+    actor: currentActor(),
     action,
     entity,
     entity_id: entityId,

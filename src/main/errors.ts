@@ -7,7 +7,14 @@
  * « UNIQUE constraint failed: ... ».
  */
 
-export type DomainErrorCode = "VALIDATION" | "NOT_FOUND" | "CONFLICT" | "CONSTRAINT" | "INTERNAL";
+export type DomainErrorCode =
+  | "VALIDATION"
+  | "NOT_FOUND"
+  | "CONFLICT"
+  | "CONSTRAINT"
+  | "AUTH"
+  | "FORBIDDEN"
+  | "INTERNAL";
 
 export class DomainError extends Error {
   readonly code: DomainErrorCode;

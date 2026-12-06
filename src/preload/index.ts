@@ -5,6 +5,8 @@ import type {
   ArticleConsumption,
   ArticlePackaging,
   AuditLogEntry,
+  AuthStatus,
+  AuthUser,
   BackupEntry,
   CashDayDetail,
   CashDayView,
@@ -17,11 +19,13 @@ import type {
   CreateInventorySessionInput,
   CreateTradeDocumentInput,
   CreateTradePaymentInput,
+  CreateUserInput,
   DashboardData,
   InventoryLineInput,
   InventoryLineView,
   InventorySession,
   InventorySessionView,
+  LoginInput,
   LotSalePrice,
   LotSalePriceView,
   NewArticle,
@@ -37,8 +41,11 @@ import type {
   Partner,
   PdfResult,
   RestoreBackupResult,
+  Role,
+  RoleInput,
   ServiceRunInput,
   SetLotSalePriceInput,
+  SetupAdminInput,
   StockEntryInput,
   StockIssueInput,
   StockLevel,
@@ -53,8 +60,10 @@ import type {
   TradeDocumentView,
   TradeKind,
   TradePayment,
-  UpdateTradeDocumentInput,
   Unit,
+  UpdateTradeDocumentInput,
+  UpdateUserInput,
+  User,
 } from "@shared/types";
 
 function crud<T, C>(name: string) {
@@ -172,6 +181,27 @@ const api: Api = {
     get: () => ipcRenderer.invoke("company:get") as Promise<CompanySettings>,
     update: (data: CompanySettingsInput) =>
       ipcRenderer.invoke("company:update", data) as Promise<CompanySettings>,
+  },
+  auth: {
+    status: () => ipcRenderer.invoke("auth:status") as Promise<AuthStatus>,
+    setup: (data: SetupAdminInput) => ipcRenderer.invoke("auth:setup", data) as Promise<AuthUser>,
+    login: (data: LoginInput) => ipcRenderer.invoke("auth:login", data) as Promise<AuthUser>,
+    logout: () => ipcRenderer.invoke("auth:logout") as Promise<void>,
+    me: () => ipcRenderer.invoke("auth:me") as Promise<AuthUser | null>,
+  },
+  users: {
+    list: () => ipcRenderer.invoke("users:list") as Promise<User[]>,
+    create: (data: CreateUserInput) => ipcRenderer.invoke("users:create", data) as Promise<User>,
+    update: (id: number, data: UpdateUserInput) =>
+      ipcRenderer.invoke("users:update", id, data) as Promise<User>,
+    remove: (id: number) => ipcRenderer.invoke("users:remove", id) as Promise<void>,
+  },
+  roles: {
+    list: () => ipcRenderer.invoke("roles:list") as Promise<Role[]>,
+    create: (data: RoleInput) => ipcRenderer.invoke("roles:create", data) as Promise<Role>,
+    update: (id: number, data: RoleInput) =>
+      ipcRenderer.invoke("roles:update", id, data) as Promise<Role>,
+    remove: (id: number) => ipcRenderer.invoke("roles:remove", id) as Promise<void>,
   },
 };
 

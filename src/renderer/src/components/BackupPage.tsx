@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Download, FolderOpen, RefreshCw, RotateCcw } from "lucide-react";
 import type { BackupEntry } from "@shared/types";
 import { api } from "../api";
+import { useAuth } from "../auth";
 import { errorMessage } from "../errors";
 import { Modal } from "./Modal";
 
@@ -24,6 +25,8 @@ function formatDate(value: string): string {
 }
 
 export default function BackupPage() {
+  const { can } = useAuth();
+  const canManage = can("backups.manage");
   const [backups, setBackups] = useState<BackupEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -113,14 +116,16 @@ export default function BackupPage() {
           <p>Créer, consulter et restaurer les sauvegardes locales de la base</p>
         </div>
         <div className="page-spacer" />
-        <button
-          type="button"
-          className="secondary"
-          onClick={() => void openFolder()}
-          disabled={busy}
-        >
-          <FolderOpen size={14} /> Ouvrir le dossier
-        </button>
+        {canManage && (
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => void openFolder()}
+            disabled={busy}
+          >
+            <FolderOpen size={14} /> Ouvrir le dossier
+          </button>
+        )}
         <button
           type="button"
           className="secondary"
@@ -129,14 +134,16 @@ export default function BackupPage() {
         >
           <RefreshCw size={14} /> Actualiser
         </button>
-        <button
-          type="button"
-          className="primary"
-          onClick={() => void createBackup()}
-          disabled={busy}
-        >
-          <Download size={14} /> Sauvegarder
-        </button>
+        {canManage && (
+          <button
+            type="button"
+            className="primary"
+            onClick={() => void createBackup()}
+            disabled={busy}
+          >
+            <Download size={14} /> Sauvegarder
+          </button>
+        )}
       </div>
 
       {error && <div className="error-banner">{error}</div>}
@@ -191,14 +198,16 @@ export default function BackupPage() {
                   <td>{formatDate(entry.created_at)}</td>
                   <td className="num">{formatBytes(entry.size)}</td>
                   <td>
-                    <button
-                      type="button"
-                      className="secondary"
-                      disabled={busy}
-                      onClick={() => setPendingRestore(entry)}
-                    >
-                      <RotateCcw size={14} /> Restaurer
-                    </button>
+                    {canManage && (
+                      <button
+                        type="button"
+                        className="secondary"
+                        disabled={busy}
+                        onClick={() => setPendingRestore(entry)}
+                      >
+                        <RotateCcw size={14} /> Restaurer
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}

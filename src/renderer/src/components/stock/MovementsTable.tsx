@@ -14,6 +14,7 @@ interface MovementsTableProps {
   search: string;
   loading: boolean;
   busy: boolean;
+  canManage?: boolean;
   onEdit: (movement: StockMovementView) => void;
   onRemove: (movement: StockMovementView) => void;
 }
@@ -41,6 +42,7 @@ export function MovementsTable({
   search,
   loading,
   busy,
+  canManage = true,
   onEdit,
   onRemove,
 }: MovementsTableProps) {
@@ -164,33 +166,35 @@ export function MovementsTable({
                 <td className="num">{formatMoney(row.total_cost)}</td>
                 <td title={row.reference ?? ""}>{row.reference ?? "—"}</td>
                 <td className="actions">
-                  <div className="row-actions">
-                    <button
-                      type="button"
-                      className="icon-action"
-                      title="Modifier"
-                      aria-label="Modifier"
-                      onClick={() => onEdit(row)}
-                    >
-                      <Pencil size={16} />
-                    </button>
-                    <button
-                      type="button"
-                      className="icon-action danger"
-                      title={
-                        row.kind === "transfer_in" || row.kind === "transfer_out"
-                          ? "Supprimer tout le transfert"
-                          : row.kind === "service"
-                            ? "Supprimer toute l'exécution du service"
-                            : "Supprimer"
-                      }
-                      aria-label="Supprimer"
-                      disabled={busy}
-                      onClick={() => onRemove(row)}
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  </div>
+                  {canManage && (
+                    <div className="row-actions">
+                      <button
+                        type="button"
+                        className="icon-action"
+                        title="Modifier"
+                        aria-label="Modifier"
+                        onClick={() => onEdit(row)}
+                      >
+                        <Pencil size={16} />
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-action danger"
+                        title={
+                          row.kind === "transfer_in" || row.kind === "transfer_out"
+                            ? "Supprimer tout le transfert"
+                            : row.kind === "service"
+                              ? "Supprimer toute l'exécution du service"
+                              : "Supprimer"
+                        }
+                        aria-label="Supprimer"
+                        disabled={busy}
+                        onClick={() => onRemove(row)}
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  )}
                 </td>
               </tr>
             ))}

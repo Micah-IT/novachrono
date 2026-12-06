@@ -26,11 +26,14 @@ const tables = [
   "trade_payments",
   "trade_lines",
   "trade_documents",
+  "cash_movements",
+  "cash_days",
   "inventory_lines",
   "inventory_sessions",
   "stock_movement_allocations",
   "stock_layers",
   "stock_movements",
+  "lot_sale_prices",
   "article_consumptions",
   "article_packaging",
   "articles",
@@ -39,6 +42,10 @@ const tables = [
   "partners",
   "packaging",
   "units",
+  "audit_log",
+  "company_settings",
+  "users",
+  "roles",
 ];
 const before = {};
 for (const table of tables) {

@@ -10,6 +10,7 @@ import type {
   StockMovementView,
 } from "@shared/types";
 import { api } from "../api";
+import { useAuth } from "../auth";
 import { errorMessage } from "../errors";
 import { EditMovementModal } from "./stock/EditMovementModal";
 import { LevelsTable } from "./stock/LevelsTable";
@@ -20,6 +21,8 @@ import type { StockOperation, StockTab } from "./stock/stock-format";
 import { formatMoney, statusOf } from "./stock/stock-format";
 
 export default function StockPage() {
+  const { can } = useAuth();
+  const canManage = can("stock.manage");
   const [levels, setLevels] = useState<StockLevel[]>([]);
   const [lotDetails, setLotDetails] = useState<StockLotDetail[]>([]);
   const [movements, setMovements] = useState<StockMovementView[]>([]);
@@ -184,7 +187,8 @@ export default function StockPage() {
           </button>
         </div>
         <div className="page-spacer" />
-        <div className="stock-actions">
+        {canManage && (
+          <div className="stock-actions">
           <button
             type="button"
             className="secondary with-icon"
@@ -225,7 +229,8 @@ export default function StockPage() {
             <Play size={16} />
             Exécuter un service
           </button>
-        </div>
+          </div>
+        )}
       </div>
 
       {error && <div className="error-banner">{error}</div>}
@@ -279,6 +284,7 @@ export default function StockPage() {
           search={search}
           loading={loading}
           busy={busy}
+          canManage={canManage}
           onEdit={setEditingMovement}
           onRemove={(movement) => void removeMovement(movement)}
         />

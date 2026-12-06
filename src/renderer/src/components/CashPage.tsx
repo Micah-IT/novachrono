@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { CashDayDetail, CashDayView, CashMovementKind } from "@shared/types";
 import { api } from "../api";
+import { useAuth } from "../auth";
 import { errorMessage } from "../errors";
 import { formatMoney } from "./stock/stock-format";
 
@@ -54,6 +55,8 @@ function SummaryCard(props: {
 }
 
 export default function CashPage() {
+  const { can } = useAuth();
+  const canManage = can("cash.manage");
   const [current, setCurrent] = useState<CashDayView | null>(null);
   const [detail, setDetail] = useState<CashDayDetail | null>(null);
   const [history, setHistory] = useState<CashDayView[]>([]);
@@ -224,7 +227,7 @@ export default function CashPage() {
         </div>
       )}
 
-      {!current && (
+      {!current && canManage && (
         <section className="card dashboard-panel">
           <div className="dashboard-panel-head">
             <h2>Ouvrir une journée</h2>
@@ -308,6 +311,8 @@ export default function CashPage() {
           </div>
 
           <div className="dashboard-panels">
+            {canManage && (
+              <>
             <section className="card dashboard-panel">
               <div className="dashboard-panel-head">
                 <h2>Mouvement manuel</h2>
@@ -401,6 +406,8 @@ export default function CashPage() {
                 </div>
               </form>
             </section>
+              </>
+            )}
           </div>
 
           <section className="card dashboard-panel">

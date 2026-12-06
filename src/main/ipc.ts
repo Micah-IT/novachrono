@@ -3,10 +3,29 @@ import { mkdirSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { PdfResult } from "../shared/types";
+import type { Permission } from "../shared/permissions";
+import {
+  createRole,
+  createUser,
+  currentUser,
+  getAuthStatus,
+  hasPermission,
+  listRoles,
+  listUsers,
+  login as loginAuth,
+  logout as logoutAuth,
+  removeRole,
+  removeUser,
+  requireAuth,
+  requirePermission,
+  setupAdmin,
+  updateRole,
+  updateUser,
+} from "./auth";
 import { createManualBackup, listBackups, restoreBackup } from "./backup";
 import { getDashboard } from "./dashboard";
 import { getDatabasePaths, getDb } from "./db";
-import { normalizeError } from "./errors";
+import { domainError, normalizeError } from "./errors";
 import { repository } from "./repository";
 
 function pdfFileName(reference: string): string {
@@ -23,27 +42,38 @@ interface SyncResource<T, C> {
   remove(id: number): void;
 }
 
-const CRUD_RESOURCES: Array<[string, SyncResource<{ id: number }, unknown>]> = [
-  ["categories", repository.categories as SyncResource<{ id: number }, unknown>],
-  ["units", repository.units as SyncResource<{ id: number }, unknown>],
-  ["packaging", repository.packaging as SyncResource<{ id: number }, unknown>],
-  ["articles", repository.articles as SyncResource<{ id: number }, unknown>],
-  ["articleConsumptions", repository.articleConsumptions as SyncResource<{ id: number }, unknown>],
-  ["articlePackaging", repository.articlePackaging as SyncResource<{ id: number }, unknown>],
-  ["stockLocations", repository.stockLocations as SyncResource<{ id: number }, unknown>],
-  ["partners", repository.partners as SyncResource<{ id: number }, unknown>],
+const CRUD_RESOURCES: Array<[string, SyncResource<{ id: number }, unknown>, Permission]> = [
+  ["categories", repository.categories as SyncResource<{ id: number }, unknown>, "references.manage"],
+  ["units", repository.units as SyncResource<{ id: number }, unknown>, "references.manage"],
+  ["packaging", repository.packaging as SyncResource<{ id: number }, unknown>, "references.manage"],
+  ["articles", repository.articles as SyncResource<{ id: number }, unknown>, "catalog.manage"],
+  ["articleConsumptions", repository.articleConsumptions as SyncResource<{ id: number }, unknown>, "catalog.manage"],
+  ["articlePackaging", repository.articlePackaging as SyncResource<{ id: number }, unknown>, "catalog.manage"],
+  ["stockLocations", repository.stockLocations as SyncResource<{ id: number }, unknown>, "references.manage"],
+  ["partners", repository.partners as SyncResource<{ id: number }, unknown>, "partners.manage"],
 ];
 
 type Handler = (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown;
 
+interface HandleOptions {
+  /** Endpoint accessible sans session (connexion, création du premier compte). */
+  public?: boolean;
+  /** Permission exigée ; implique une session. */
+  permission?: Permission;
+}
+
 /**
  * Enregistre un handler IPC en normalisant toute erreur avant qu'elle ne
  * traverse la frontière process : le renderer reçoit un message lisible, pas
- * une erreur SQLite brute.
+ * une erreur SQLite brute. Sauf mention `public`, une session est exigée.
  */
-function handle(channel: string, listener: Handler): void {
+function handle(channel: string, listener: Handler, options: HandleOptions = {}): void {
   ipcMain.handle(channel, async (event, ...args) => {
     try {
+      if (!options.public) {
+        requireAuth();
+        if (options.permission) requirePermission(options.permission);
+      }
       return await listener(event, ...args);
     } catch (error) {
       const normalized = normalizeError(error);
@@ -52,16 +82,91 @@ function handle(channel: string, listener: Handler): void {
   });
 }
 
-function bind<T extends { id: number }, C>(name: string, resource: SyncResource<T, C>): void {
+function bind<T extends { id: number }, C>(
+  name: string,
+  resource: SyncResource<T, C>,
+  managePermission: Permission,
+): void {
   handle(`${name}:list`, () => resource.list());
-  handle(`${name}:create`, (_event, data) => resource.create(data as C));
-  handle(`${name}:update`, (_event, id, data) => resource.update(id as number, data as Partial<C>));
-  handle(`${name}:remove`, (_event, id) => resource.remove(id as number));
+  handle(`${name}:create`, (_event, data) => resource.create(data as C), {
+    permission: managePermission,
+  });
+  handle(`${name}:update`, (_event, id, data) => resource.update(id as number, data as Partial<C>), {
+    permission: managePermission,
+  });
+  handle(`${name}:remove`, (_event, id) => resource.remove(id as number), {
+    permission: managePermission,
+  });
+}
+
+type TradeKind = "purchase" | "sale";
+
+/** Lit le type réel du document pour exiger la bonne permission. */
+function tradeKindOf(id: unknown): TradeKind {
+  const row = getDb().prepare("SELECT kind FROM trade_documents WHERE id = ?").get(Number(id)) as
+    | { kind: TradeKind }
+    | undefined;
+  if (!row) throw domainError("NOT_FOUND", "Document commercial introuvable.");
+  return row.kind;
+}
+
+function requireTrade(kind: TradeKind, mode: "view" | "manage"): void {
+  const module = kind === "sale" ? "sales" : "purchases";
+  requirePermission(`${module}.${mode}` as Permission);
+}
+
+function tradePermissionOf(data: unknown): TradeKind {
+  const kind = (data as { kind?: string } | null)?.kind;
+  if (kind !== "purchase" && kind !== "sale") {
+    throw domainError("VALIDATION", "Type de document invalide.");
+  }
+  return kind;
 }
 
 export function registerIpc(): void {
-  for (const [name, resource] of CRUD_RESOURCES) bind(name, resource);
+  // --- Authentification -------------------------------------------------
+  handle("auth:status", () => getAuthStatus(getDb()), { public: true });
+  handle("auth:setup", (_event, data) => setupAdmin(getDb(), data as never), { public: true });
+  handle("auth:login", (_event, data) => loginAuth(getDb(), data as never), { public: true });
+  handle("auth:logout", () => {
+    logoutAuth();
+  }, { public: true });
+  handle("auth:me", () => currentUser(), { public: true });
 
+  // --- Utilisateurs et rôles -------------------------------------------
+  handle("users:list", () => listUsers(getDb()), { permission: "users.view" });
+  handle("users:create", (_event, data) => createUser(getDb(), data as never), {
+    permission: "users.manage",
+  });
+  handle("users:update", (_event, id, data) => updateUser(getDb(), id as number, data as never), {
+    permission: "users.manage",
+  });
+  handle("users:remove", (_event, id) => removeUser(getDb(), id as number), {
+    permission: "users.manage",
+  });
+  handle("roles:list", () => {
+    // La gestion des comptes a besoin de la liste des rôles pour l'attribution.
+    if (!hasPermission("roles.view") && !hasPermission("users.view")) {
+      requirePermission("roles.view");
+    }
+    return listRoles(getDb());
+  });
+  handle("roles:create", (_event, data) => createRole(getDb(), data as never), {
+    permission: "roles.manage",
+  });
+  handle("roles:update", (_event, id, data) => updateRole(getDb(), id as number, data as never), {
+    permission: "roles.manage",
+  });
+  handle("roles:remove", (_event, id) => removeRole(getDb(), id as number), {
+    permission: "roles.manage",
+  });
+
+  // --- Référentiels et catalogue ---------------------------------------
+  for (const [name, resource, managePermission] of CRUD_RESOURCES) {
+    bind(name, resource, managePermission);
+  }
+
+  // --- Stock ------------------------------------------------------------
   handle("stock:levels", () => repository.stock.levels());
   handle("stock:movements", (_event, limit) =>
     repository.stock.movements(limit as number | undefined),
@@ -71,70 +176,157 @@ export function registerIpc(): void {
   handle("stock:references", (_event, articleId) =>
     repository.stock.references(articleId as number),
   );
-  handle("stock:receive", (_event, data) => repository.stock.receive(data as never));
-  handle("stock:issue", (_event, data) => repository.stock.issue(data as never));
-  handle("stock:transfer", (_event, data) => repository.stock.transfer(data as never));
-  handle("stock:runService", (_event, data) => repository.stock.runService(data as never));
+  handle("stock:receive", (_event, data) => repository.stock.receive(data as never), {
+    permission: "stock.manage",
+  });
+  handle("stock:issue", (_event, data) => repository.stock.issue(data as never), {
+    permission: "stock.manage",
+  });
+  handle("stock:transfer", (_event, data) => repository.stock.transfer(data as never), {
+    permission: "stock.manage",
+  });
+  handle("stock:runService", (_event, data) => repository.stock.runService(data as never), {
+    permission: "stock.manage",
+  });
   handle("stock:updateMovement", (_event, id, data) =>
-    repository.stock.updateMovement(id as number, data as never),
-  );
-  handle("stock:removeMovement", (_event, id) => repository.stock.removeMovement(id as number));
-
-  handle("lotPrices:list", () => repository.lotPrices.list());
-  handle("lotPrices:set", (_event, data) => repository.lotPrices.set(data as never));
-
-  handle("inventory:sessions", () => repository.inventory.sessions());
-  handle("inventory:get", (_event, id) => repository.inventory.get(id as number));
-  handle("inventory:create", (_event, data) => repository.inventory.create(data as never));
-  handle("inventory:start", (_event, id) => repository.inventory.start(id as number));
-  handle("inventory:updateLines", (_event, sessionId, lines) =>
-    repository.inventory.updateLines(sessionId as number, lines as never),
-  );
-  handle("inventory:validate", (_event, id) => repository.inventory.validate(id as number));
-  handle("inventory:cancel", (_event, id) => repository.inventory.cancel(id as number));
-  handle("inventory:remove", (_event, id) => repository.inventory.remove(id as number));
-
-  handle("trade:documents", (_event, kind) =>
-    repository.trade.documents(kind as "purchase" | "sale" | undefined),
-  );
-  handle("trade:get", (_event, id) => repository.trade.get(id as number));
-  handle("trade:create", (_event, data) => repository.trade.create(data as never));
-  handle("trade:update", (_event, id, data) =>
-    repository.trade.update(id as number, data as never),
-  );
-  handle("trade:validate", (_event, id) => repository.trade.validate(id as number));
-  handle("trade:cancel", (_event, id) => repository.trade.cancel(id as number));
-  handle("trade:remove", (_event, id) => repository.trade.remove(id as number));
-  handle("trade:payments", (_event, documentId) => repository.trade.payments(documentId as number));
-  handle("trade:addPayment", (_event, data) => repository.trade.addPayment(data as never));
-  handle("trade:removePayment", (_event, documentId, paymentId) =>
-    repository.trade.removePayment(documentId as number, paymentId as number),
-  );
-
-  handle("audit:list", (_event, limit) => repository.audit.list(limit as number | undefined));
-
-  handle("dashboard:get", () => getDashboard(getDb()));
-
-  handle("backup:list", () => listBackups());
-  handle("backup:create", () => createManualBackup());
-  handle("backup:restore", (_event, name) => restoreBackup(name as string));
-  handle("backup:openFolder", async () => {
-    const dir = getDatabasePaths().backupDir;
-    mkdirSync(dir, { recursive: true });
-    const error = await shell.openPath(dir);
-    if (error) throw new Error(error);
+    repository.stock.updateMovement(id as number, data as never), {
+    permission: "stock.manage",
+  });
+  handle("stock:removeMovement", (_event, id) => repository.stock.removeMovement(id as number), {
+    permission: "stock.manage",
   });
 
-  handle("cash:current", () => repository.cash.current());
-  handle("cash:list", (_event, limit) => repository.cash.list(limit as number | undefined));
-  handle("cash:get", (_event, id) => repository.cash.get(id as number));
-  handle("cash:open", (_event, data) => repository.cash.open(data as never));
-  handle("cash:close", (_event, id, data) => repository.cash.close(id as number, data as never));
-  handle("cash:addMovement", (_event, data) => repository.cash.addMovement(data as never));
+  // --- Prix des lots ----------------------------------------------------
+  handle("lotPrices:list", () => repository.lotPrices.list());
+  handle("lotPrices:set", (_event, data) => repository.lotPrices.set(data as never), {
+    permission: "lotPrices.manage",
+  });
 
-  handle("company:get", () => repository.company.get());
-  handle("company:update", (_event, data) => repository.company.update(data as never));
+  // --- Inventaire -------------------------------------------------------
+  handle("inventory:sessions", () => repository.inventory.sessions(), {
+    permission: "inventory.view",
+  });
+  handle("inventory:get", (_event, id) => repository.inventory.get(id as number), {
+    permission: "inventory.view",
+  });
+  handle("inventory:create", (_event, data) => repository.inventory.create(data as never), {
+    permission: "inventory.manage",
+  });
+  handle("inventory:start", (_event, id) => repository.inventory.start(id as number), {
+    permission: "inventory.manage",
+  });
+  handle("inventory:updateLines", (_event, sessionId, lines) =>
+    repository.inventory.updateLines(sessionId as number, lines as never), {
+    permission: "inventory.manage",
+  });
+  handle("inventory:validate", (_event, id) => repository.inventory.validate(id as number), {
+    permission: "inventory.manage",
+  });
+  handle("inventory:cancel", (_event, id) => repository.inventory.cancel(id as number), {
+    permission: "inventory.manage",
+  });
+  handle("inventory:remove", (_event, id) => repository.inventory.remove(id as number), {
+    permission: "inventory.manage",
+  });
 
+  // --- Ventes / achats --------------------------------------------------
+  handle("trade:documents", (_event, kind) => {
+    if (kind === "purchase" || kind === "sale") {
+      requireTrade(kind, "view");
+    } else {
+      // Sans filtre de type, la liste couvre ventes et achats : il faut les deux accès.
+      requirePermission("sales.view");
+      requirePermission("purchases.view");
+    }
+    return repository.trade.documents(kind as TradeKind | undefined);
+  });
+  handle("trade:get", (_event, id) => {
+    requireTrade(tradeKindOf(id), "view");
+    return repository.trade.get(id as number);
+  });
+  handle("trade:create", (_event, data) => {
+    requireTrade(tradePermissionOf(data), "manage");
+    return repository.trade.create(data as never);
+  });
+  handle("trade:update", (_event, id, data) => {
+    requireTrade(tradeKindOf(id), "manage");
+    return repository.trade.update(id as number, data as never);
+  });
+  handle("trade:validate", (_event, id) => {
+    requireTrade(tradeKindOf(id), "manage");
+    return repository.trade.validate(id as number);
+  });
+  handle("trade:cancel", (_event, id) => {
+    requireTrade(tradeKindOf(id), "manage");
+    return repository.trade.cancel(id as number);
+  });
+  handle("trade:remove", (_event, id) => {
+    requireTrade(tradeKindOf(id), "manage");
+    return repository.trade.remove(id as number);
+  });
+  handle("trade:payments", (_event, documentId) => {
+    requireTrade(tradeKindOf(documentId), "view");
+    return repository.trade.payments(documentId as number);
+  });
+  handle("trade:addPayment", (_event, data) => {
+    requireTrade(tradeKindOf((data as { document_id: number }).document_id), "manage");
+    return repository.trade.addPayment(data as never);
+  });
+  handle("trade:removePayment", (_event, documentId, paymentId) => {
+    requireTrade(tradeKindOf(documentId), "manage");
+    return repository.trade.removePayment(documentId as number, paymentId as number);
+  });
+
+  // --- Journal d'audit --------------------------------------------------
+  handle("audit:list", (_event, limit) => repository.audit.list(limit as number | undefined), {
+    permission: "audit.view",
+  });
+
+  // --- Tableau de bord --------------------------------------------------
+  handle("dashboard:get", () => getDashboard(getDb()), { permission: "dashboard.view" });
+
+  // --- Sauvegardes ------------------------------------------------------
+  handle("backup:list", () => listBackups(), { permission: "backups.view" });
+  handle("backup:create", () => createManualBackup(), { permission: "backups.manage" });
+  handle("backup:restore", (_event, name) => restoreBackup(name as string), {
+    permission: "backups.manage",
+  });
+  handle(
+    "backup:openFolder",
+    async () => {
+      const dir = getDatabasePaths().backupDir;
+      mkdirSync(dir, { recursive: true });
+      const error = await shell.openPath(dir);
+      if (error) throw new Error(error);
+    },
+    { permission: "backups.manage" },
+  );
+
+  // --- Caisse -----------------------------------------------------------
+  handle("cash:current", () => repository.cash.current(), { permission: "cash.view" });
+  handle("cash:list", (_event, limit) => repository.cash.list(limit as number | undefined), {
+    permission: "cash.view",
+  });
+  handle("cash:get", (_event, id) => repository.cash.get(id as number), {
+    permission: "cash.view",
+  });
+  handle("cash:open", (_event, data) => repository.cash.open(data as never), {
+    permission: "cash.manage",
+  });
+  handle("cash:close", (_event, id, data) => repository.cash.close(id as number, data as never), {
+    permission: "cash.manage",
+  });
+  handle("cash:addMovement", (_event, data) => repository.cash.addMovement(data as never), {
+    permission: "cash.manage",
+  });
+
+  // --- Configuration entreprise ----------------------------------------
+  handle("company:get", () => repository.company.get(), { permission: "company.view" });
+  handle("company:update", (_event, data) => repository.company.update(data as never), {
+    permission: "company.manage",
+  });
+
+  // --- PDF --------------------------------------------------------------
   handle("pdf:saveTrade", async (event, reference): Promise<PdfResult> => {
     const win = BrowserWindow.fromWebContents(event.sender);
     const options = {

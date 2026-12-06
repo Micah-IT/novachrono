@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, LogOut, ShieldCheck } from "lucide-react";
+import type { Permission } from "@shared/permissions";
 import { api } from "./api";
+import { useAuth } from "./auth";
 import {
   articleConsumptionFields,
   articleFields,
@@ -18,10 +20,13 @@ import CashPage from "./components/CashPage";
 import CompanySettingsPage from "./components/CompanySettingsPage";
 import DashboardPage from "./components/DashboardPage";
 import InventoryPage from "./components/InventoryPage";
+import LoginPage from "./components/LoginPage";
 import LotPricesPage from "./components/LotPricesPage";
+import RolesPage from "./components/RolesPage";
 import StockPage from "./components/StockPage";
 import StockSituationPage from "./components/StockSituationPage";
 import TradePage from "./components/TradePage";
+import UsersPage from "./components/UsersPage";
 
 type PageKey =
   | "dashboard"
@@ -42,79 +47,115 @@ type PageKey =
   | "partners"
   | "audit"
   | "backups"
-  | "company";
+  | "company"
+  | "users"
+  | "roles";
+
+interface NavItem {
+  key: PageKey;
+  label: string;
+  permission: Permission;
+}
 
 interface NavGroup {
   label: string;
-  items: { key: PageKey; label: string }[];
+  items: NavItem[];
 }
 
 const navGroups: NavGroup[] = [
   {
     label: "Accueil",
     items: [
-      { key: "dashboard", label: "Tableau de bord" },
-      { key: "cash", label: "Caisse / Journée" },
+      { key: "dashboard", label: "Tableau de bord", permission: "dashboard.view" },
+      { key: "cash", label: "Caisse / Journée", permission: "cash.view" },
     ],
   },
   {
     label: "Commerce",
     items: [
-      { key: "sales", label: "Ventes" },
-      { key: "purchases", label: "Achats" },
-      { key: "partners", label: "Tiers" },
-      { key: "lotPrices", label: "Prix des lots" },
+      { key: "sales", label: "Ventes", permission: "sales.view" },
+      { key: "purchases", label: "Achats", permission: "purchases.view" },
+      { key: "partners", label: "Tiers", permission: "partners.view" },
+      { key: "lotPrices", label: "Prix des lots", permission: "lotPrices.view" },
     ],
   },
   {
     label: "Stock",
     items: [
-      { key: "stockSituation", label: "Situation de stock" },
-      { key: "stock", label: "Mouvements" },
-      { key: "inventory", label: "Inventaire" },
+      { key: "stockSituation", label: "Situation de stock", permission: "stock.view" },
+      { key: "stock", label: "Mouvements", permission: "stock.view" },
+      { key: "inventory", label: "Inventaire", permission: "inventory.view" },
     ],
   },
   {
     label: "Catalogue",
     items: [
-      { key: "articles", label: "Articles" },
-      { key: "articlePackaging", label: "Conditionnements" },
-      { key: "articleConsumptions", label: "Consommations" },
+      { key: "articles", label: "Articles", permission: "catalog.view" },
+      { key: "articlePackaging", label: "Conditionnements", permission: "catalog.view" },
+      { key: "articleConsumptions", label: "Consommations", permission: "catalog.view" },
     ],
   },
   {
     label: "Références",
     items: [
-      { key: "categories", label: "Catégories" },
-      { key: "units", label: "Unités" },
-      { key: "packaging", label: "Types de conditionnement" },
-      { key: "stockLocations", label: "Emplacements" },
+      { key: "categories", label: "Catégories", permission: "references.view" },
+      { key: "units", label: "Unités", permission: "references.view" },
+      { key: "packaging", label: "Types de conditionnement", permission: "references.view" },
+      { key: "stockLocations", label: "Emplacements", permission: "references.view" },
     ],
   },
   {
     label: "Système",
     items: [
-      { key: "company", label: "Entreprise" },
-      { key: "backups", label: "Sauvegardes" },
-      { key: "audit", label: "Journal d'audit" },
+      { key: "company", label: "Entreprise", permission: "company.view" },
+      { key: "backups", label: "Sauvegardes", permission: "backups.view" },
+      { key: "audit", label: "Journal d'audit", permission: "audit.view" },
+      { key: "users", label: "Utilisateurs", permission: "users.view" },
+      { key: "roles", label: "Rôles & permissions", permission: "roles.view" },
     ],
   },
 ];
 
+const ALL_ITEMS = navGroups.flatMap((group) => group.items);
+
 function findGroup(key: PageKey): string {
-  return (
-    navGroups.find((group) => group.items.some((item) => item.key === key))?.label ??
-    navGroups[0].label
-  );
+  return navGroups.find((group) => group.items.some((item) => item.key === key))?.label ??
+    navGroups[0].label;
 }
 
 export default function App() {
+  const { user, ready, needsSetup, can, logout } = useAuth();
   const [current, setCurrent] = useState<PageKey>("dashboard");
   const navRef = useRef<HTMLElement | null>(null);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
     const active = findGroup("dashboard");
     return Object.fromEntries(navGroups.map((group) => [group.label, group.label === active]));
   });
+
+  const visibleGroups = useMemo(
+    () =>
+      navGroups
+        .map((group) => ({
+          label: group.label,
+          items: group.items.filter((item) => can(item.permission)),
+        }))
+        .filter((group) => group.items.length > 0),
+    [can],
+  );
+
+  const visibleItems = useMemo(
+    () => visibleGroups.flatMap((group) => group.items),
+    [visibleGroups],
+  );
+
+  const currentAllowed = visibleItems.some((item) => item.key === current);
+
+  useEffect(() => {
+    if (!ready || !user) return;
+    if (!currentAllowed && visibleItems.length > 0) {
+      setCurrent(visibleItems[0].key);
+    }
+  }, [ready, user, currentAllowed, visibleItems]);
 
   useEffect(() => {
     function onPointerDown(event: PointerEvent) {
@@ -152,6 +193,7 @@ export default function App() {
           subtitle="Hiérarchie simple de catégories"
           resource={api.categories}
           fields={categoryFields}
+          canManage={can("references.manage")}
         />
       );
     }
@@ -163,6 +205,7 @@ export default function App() {
           subtitle="Unités de base des articles"
           resource={api.units}
           fields={unitFields}
+          canManage={can("references.manage")}
         />
       );
     }
@@ -174,6 +217,7 @@ export default function App() {
           subtitle="Unité, paquet, boîte, carton..."
           resource={api.packaging}
           fields={packagingFields}
+          canManage={can("references.manage")}
         />
       );
     }
@@ -185,6 +229,7 @@ export default function App() {
           subtitle="1 boîte = 5 paquets, 1 paquet = 10 pièces..."
           resource={api.articlePackaging}
           fields={articlePackagingFields}
+          canManage={can("catalog.manage")}
         />
       );
     }
@@ -196,6 +241,7 @@ export default function App() {
           subtitle="Articles consommés par un service : impression, reliure..."
           resource={api.articleConsumptions}
           fields={articleConsumptionFields}
+          canManage={can("catalog.manage")}
         />
       );
     }
@@ -216,6 +262,7 @@ export default function App() {
           subtitle="Magasin, atelier, dépôt... un stock FIFO par emplacement"
           resource={api.stockLocations}
           fields={stockLocationFields}
+          canManage={can("references.manage")}
         />
       );
     }
@@ -227,6 +274,7 @@ export default function App() {
           subtitle="Fournisseurs et clients"
           resource={api.partners}
           fields={partnerFields}
+          canManage={can("partners.manage")}
         />
       );
     }
@@ -248,6 +296,12 @@ export default function App() {
     if (current === "backups") {
       return <BackupPage key={current} />;
     }
+    if (current === "users") {
+      return <UsersPage key={current} />;
+    }
+    if (current === "roles") {
+      return <RolesPage key={current} />;
+    }
     return (
       <CrudPage
         key={current}
@@ -255,15 +309,42 @@ export default function App() {
         subtitle="Articles, prix de vente, seuil de stock et catégorie"
         resource={api.articles}
         fields={articleFields}
+        canManage={can("catalog.manage")}
       />
     );
   }
 
+  if (!ready) {
+    return <div className="app-loading">Chargement…</div>;
+  }
+
+  if (!user || needsSetup) {
+    return <LoginPage />;
+  }
+
+  if (visibleItems.length === 0) {
+    return (
+      <div className="login-shell">
+        <div className="card access-denied">
+          <ShieldCheck size={30} />
+          <h1>Aucun accès</h1>
+          <p>
+            Le rôle <strong>{user.role_name}</strong> ne donne accès à aucune page. Demandez à un
+            administrateur d'ajuster vos permissions.
+          </p>
+          <button type="button" className="secondary with-icon" onClick={() => void logout()}>
+            <LogOut size={15} /> Déconnexion
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   const currentItem =
-    navGroups.flatMap((group) => group.items).find((item) => item.key === current) ??
-    navGroups[0].items[0];
+    visibleItems.find((item) => item.key === current) ?? visibleItems[0] ?? ALL_ITEMS[0];
   const currentGroup =
-    navGroups.find((group) => group.items.some((item) => item.key === current)) ?? navGroups[0];
+    visibleGroups.find((group) => group.items.some((item) => item.key === currentItem.key)) ??
+    visibleGroups[0];
 
   return (
     <div className="app-shell">
@@ -273,9 +354,9 @@ export default function App() {
           <span>Catalogue & stock</span>
         </div>
         <nav ref={navRef}>
-          {navGroups.map((group) => {
+          {visibleGroups.map((group) => {
             const open = openGroups[group.label] ?? false;
-            const active = group.items.some((item) => item.key === current);
+            const active = group.items.some((item) => item.key === currentItem.key);
             return (
               <div key={group.label} className={active ? "nav-group active" : "nav-group"}>
                 <button
@@ -293,7 +374,7 @@ export default function App() {
                       <button
                         key={item.key}
                         type="button"
-                        className={item.key === current ? "nav-item active" : "nav-item"}
+                        className={item.key === currentItem.key ? "nav-item active" : "nav-item"}
                         onClick={() => navigate(item.key)}
                       >
                         {item.label}
@@ -313,11 +394,27 @@ export default function App() {
           <div className="topbar-title">
             <strong>NovaChrono</strong>
             <span>
-              {currentGroup.label} · {currentItem.label}
+              {currentGroup?.label ?? ""} · {currentItem.label}
             </span>
           </div>
           <div className="page-spacer" />
-          <span className="badge">Base locale</span>
+          <div className="user-chip" title={user.full_name}>
+            <span className="user-avatar">{user.full_name.slice(0, 1).toUpperCase()}</span>
+            <span className="user-meta">
+              <strong>{user.full_name}</strong>
+              <span>
+                <ShieldCheck size={12} /> {user.role_name}
+              </span>
+            </span>
+          </div>
+          <button
+            type="button"
+            className="secondary with-icon"
+            title="Se déconnecter"
+            onClick={() => void logout()}
+          >
+            <LogOut size={15} /> Déconnexion
+          </button>
         </header>
         <div className="content">{renderPage()}</div>
       </main>

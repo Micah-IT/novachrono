@@ -2,6 +2,7 @@
 import { Building2, Save } from "lucide-react";
 import type { CompanySettings, CompanySettingsInput } from "@shared/types";
 import { api } from "../api";
+import { useAuth } from "../auth";
 import { errorMessage } from "../errors";
 
 const EMPTY: CompanySettingsInput = {
@@ -34,6 +35,8 @@ function normalize(value: string): string | null {
 }
 
 export default function CompanySettingsPage() {
+  const { can } = useAuth();
+  const canManage = can("company.manage");
   const [form, setForm] = useState<CompanySettingsInput>(EMPTY);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -144,7 +147,7 @@ export default function CompanySettingsPage() {
                   onChange={(e) => setField("name", e.target.value)}
                   placeholder="Ex. NovaChrono"
                   required
-                  disabled={loading || busy}
+                  disabled={loading || busy || !canManage}
                 />
               </label>
               <label>
@@ -153,7 +156,7 @@ export default function CompanySettingsPage() {
                   value={form.phone ?? ""}
                   onChange={(e) => setField("phone", e.target.value)}
                   placeholder="Ex. +261 34 00 000 00"
-                  disabled={loading || busy}
+                  disabled={loading || busy || !canManage}
                 />
               </label>
               <label>
@@ -163,7 +166,7 @@ export default function CompanySettingsPage() {
                   value={form.email ?? ""}
                   onChange={(e) => setField("email", e.target.value)}
                   placeholder="contact@entreprise.mg"
-                  disabled={loading || busy}
+                  disabled={loading || busy || !canManage}
                 />
               </label>
               <label>
@@ -172,7 +175,7 @@ export default function CompanySettingsPage() {
                   value={form.address ?? ""}
                   onChange={(e) => setField("address", e.target.value)}
                   placeholder="Adresse complète"
-                  disabled={loading || busy}
+                  disabled={loading || busy || !canManage}
                 />
               </label>
             </div>
@@ -184,7 +187,7 @@ export default function CompanySettingsPage() {
                   value={form.nif ?? ""}
                   onChange={(e) => setField("nif", e.target.value)}
                   placeholder="Numéro d'identification fiscale"
-                  disabled={loading || busy}
+                  disabled={loading || busy || !canManage}
                 />
               </label>
               <label>
@@ -193,7 +196,7 @@ export default function CompanySettingsPage() {
                   value={form.stat ?? ""}
                   onChange={(e) => setField("stat", e.target.value)}
                   placeholder="Numéro statistique"
-                  disabled={loading || busy}
+                  disabled={loading || busy || !canManage}
                 />
               </label>
               <label>
@@ -202,7 +205,7 @@ export default function CompanySettingsPage() {
                   value={form.rcs ?? ""}
                   onChange={(e) => setField("rcs", e.target.value)}
                   placeholder="Registre du commerce"
-                  disabled={loading || busy}
+                  disabled={loading || busy || !canManage}
                 />
               </label>
             </div>
@@ -212,9 +215,13 @@ export default function CompanySettingsPage() {
             </div>
           </div>
           <footer className="form-actions">
-            <button type="submit" className="primary" disabled={loading || busy}>
-              <Save size={14} /> {busy ? "Enregistrement..." : "Enregistrer"}
-            </button>
+            {canManage ? (
+              <button type="submit" className="primary" disabled={loading || busy}>
+                <Save size={14} /> {busy ? "Enregistrement..." : "Enregistrer"}
+              </button>
+            ) : (
+              <span className="form-hint">Consultation seule : votre rôle ne permet pas de modifier ces informations.</span>
+            )}
           </footer>
         </form>
       </section>

@@ -32,6 +32,42 @@ visibles. La fenêtre ne descend pas sous 600 × 600 px. Le parent d'un niveau e
 limité à l'article courant et exclut le niveau lui-même ainsi que ses
 descendants : les cycles sont impossibles.
 
+## Comptes, rôles et permissions
+
+Au premier démarrage, l'application ouvre l'écran de **création du compte
+administrateur** (nom d'utilisateur, nom complet et mot de passe de 6 caractères
+minimum). Ce compte reçoit le rôle **Administrateur**, qui possède toutes les
+permissions et ne peut pas être supprimé.
+
+Ensuite, la connexion se fait par nom d'utilisateur et mot de passe. Les mots de
+passe sont stockés **hachés avec scrypt et un sel unique**, jamais en clair. La
+session reste en mémoire du processus principal : fermer l'application
+déconnecte.
+
+- **Système > Utilisateurs** : créer, modifier, désactiver ou supprimer un
+  compte, et lui attribuer un rôle.
+- **Système > Rôles & permissions** : composer des rôles personnalisés.
+
+Une permission se lit `module.action` : `view` pour consulter, `manage` pour
+créer / modifier / supprimer. Accorder `manage` accorde automatiquement `view`.
+Les modules sont : Tableau de bord, Caisse, Ventes, Achats, Tiers, Prix des lots,
+Stock, Inventaire, Catalogue, Références, Entreprise, Journal d'audit,
+Sauvegardes, Utilisateurs et Rôles.
+
+Rôles fournis au démarrage :
+
+| Rôle | Accès |
+| --- | --- |
+| Administrateur | Toutes les permissions (rôle système protégé) |
+| Gestionnaire | Tout sauf Utilisateurs, Rôles et Sauvegardes |
+| Caissier | Ventes, Caisse, Tiers et consultation |
+| Magasinier | Stock, Inventaire, Achats et consultation |
+
+Garde-fous : un utilisateur ne peut ni désactiver ni supprimer son propre compte,
+et il doit toujours rester au moins un compte actif capable de gérer les
+utilisateurs. Les actions sensibles sont tracées dans le **Journal d'audit** avec
+le nom de l'utilisateur connecté.
+
 ## Configuration entreprise
 
 Le menu **Système > Entreprise** permet de renseigner les informations de
@@ -150,8 +186,9 @@ npm run db:clear
 La sauvegarde manuelle et celle créée avant un vidage sont déposées dans
 `%APPDATA%\novachrono\data\backups`. Une copie de sécurité est également faite
 automatiquement avant toute migration du schéma. `db:clear` vide toutes les
-tables, y compris les unités et les conditionnements ; la base reste vide au
-démarrage suivant.
+tables, y compris les unités, les conditionnements, les comptes et les rôles ;
+au démarrage suivant la base est vide et l'écran de création du premier
+administrateur réapparaît.
 
 ## Migrations
 
@@ -171,7 +208,8 @@ conditionnements, les sorties FIFO par lot, les transferts mono- et multi-lots,
 l'exécution atomique d'un service avec choix du lot par composant et la
 modification/suppression des mouvements (recalcul FIFO, date personnalisée,
 refus du stock négatif), les prix par lot et le découpage automatique d'une
-vente FIFO multi-lots.
+vente FIFO multi-lots, ainsi que l'authentification (premier administrateur,
+hachage, connexion, rôles par défaut, permissions et garde-fous).
 
 ## Build Windows
 

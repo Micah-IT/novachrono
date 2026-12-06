@@ -26,6 +26,7 @@ import type {
   TradePayment,
 } from "@shared/types";
 import { api } from "../api";
+import { useAuth } from "../auth";
 import { errorMessage } from "../errors";
 import { Modal } from "./Modal";
 
@@ -90,6 +91,8 @@ function sortMark<T extends string>(current: { key: T; dir: SortDir } | null, ke
 }
 
 export default function TradePage({ kind }: { kind: TradeKind }) {
+  const { can } = useAuth();
+  const canManage = can(kind === "sale" ? "sales.manage" : "purchases.manage");
   const isPurchase = kind === "purchase";
   const title = isPurchase ? "Achats" : "Ventes";
   const singular = isPurchase ? "achat" : "vente";
@@ -163,8 +166,10 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
       api.articles.list(),
       api.articlePackaging.list(),
       api.lotPrices.list(),
-      api.cash.current(),
-      api.company.get(),
+      // La caisse et l'entreprise ne sont pas nécessaires à la consultation seule :
+      // un rôle sans ces accès doit tout de même pouvoir ouvrir la page.
+      api.cash.current().catch(() => null),
+      api.company.get().catch(() => null),
     ]);
     setDocs(d);
     setPartners(p);
@@ -732,14 +737,16 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
           </p>
         </div>
         <div className="page-spacer" />
-        <button
-          type="button"
-          className="primary with-icon"
-          onClick={openCreate}
-          disabled={(isPurchase && filteredPartners.length === 0) || locations.length === 0}
-        >
-          <Plus size={16} /> Nouveau
-        </button>
+        {canManage && (
+          <button
+            type="button"
+            className="primary with-icon"
+            onClick={openCreate}
+            disabled={(isPurchase && filteredPartners.length === 0) || locations.length === 0}
+          >
+            <Plus size={16} /> Nouveau
+          </button>
+        )}
       </div>
       {error && <div className="error-banner">{error}</div>}
       {((isPurchase && filteredPartners.length === 0) || locations.length === 0) && (
@@ -873,7 +880,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                   </td>
                   <td className="actions">
                     <div className="row-actions">
-                      {doc.status === "draft" && (
+                      {canManage && doc.status === "draft" && (
                         <button
                           type="button"
                           className="icon-action success"
@@ -885,7 +892,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                           <CheckCircle2 size={16} />
                         </button>
                       )}
-                      {doc.status === "draft" && (
+                      {canManage && doc.status === "draft" && (
                         <button
                           type="button"
                           className="icon-action"
@@ -921,7 +928,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                       >
                         <FileDown size={16} />
                       </button>
-                      {doc.status !== "validated" && (
+                      {canManage && doc.status !== "validated" && (
                         <button
                           type="button"
                           className="icon-action danger"
@@ -1013,7 +1020,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
               >
                 <FileDown size={16} /> PDF
               </button>
-              {selected.status === "draft" && (
+              {canManage && selected.status === "draft" && (
                 <>
                   <button
                     type="button"
@@ -1554,16 +1561,18 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                         <td className="num">{fmtMoney(payment.amount)}</td>
                         <td title={payment.note ?? ""}>{payment.note || "—"}</td>
                         <td className="actions">
-                          <button
-                            type="button"
-                            className="icon-action danger"
-                            title="Supprimer le paiement"
-                            aria-label="Supprimer le paiement"
-                            disabled={busy}
-                            onClick={() => void deletePayment(payment)}
-                          >
-                            <Trash2 size={15} />
-                          </button>
+                          {canManage && (
+                            <button
+                              type="button"
+                              className="icon-action danger"
+                              title="Supprimer le paiement"
+                              aria-label="Supprimer le paiement"
+                              disabled={busy}
+                              onClick={() => void deletePayment(payment)}
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -1578,61 +1587,72 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                 </table>
               </div>
 
-              <div className="payment-form-grid">
-                <label>
-                  <span>Date du paiement</span>
-                  <input
-                    type="date"
-                    value={paymentDate}
-                    min={cashDay?.business_date ?? undefined}
-                    max={cashDay?.business_date ?? undefined}
-                    onChange={(e) => setPaymentDate(e.target.value)}
-                  />
-                  {cashDay && (
-                    <span className="form-hint">
-                      Journée ouverte du {fmtDate(cashDay.business_date)}
-                    </span>
-                  )}
-                </label>
-                <label>
-                  <span>Montant (Ar)</span>
-                  <input
-                    type="number"
-                    min="0"
-                    step="any"
-                    value={paymentAmount}
-                    placeholder={String(
-                      Math.max(
-                        0,
-                        Math.round((paymentDoc.total_amount - paymentDoc.paid_amount) * 100) / 100,
-                      ),
-                    )}
-                    onChange={(e) => setPaymentAmount(e.target.value)}
-                  />
-                </label>
-                <label className="payment-note">
-                  <span>Note</span>
-                  <input
-                    type="text"
-                    value={paymentNote}
-                    placeholder="Espèces, virement, chèque..."
-                    onChange={(e) => setPaymentNote(e.target.value)}
-                  />
-                </label>
-              </div>
-              {error && <div className="error-banner">{error}</div>}
+              {canManage ? (
+                <>
+                  <div className="payment-form-grid">
+                    <label>
+                      <span>Date du paiement</span>
+                      <input
+                        type="date"
+                        value={paymentDate}
+                        min={cashDay?.business_date ?? undefined}
+                        max={cashDay?.business_date ?? undefined}
+                        onChange={(e) => setPaymentDate(e.target.value)}
+                      />
+                      {cashDay && (
+                        <span className="form-hint">
+                          Journée ouverte du {fmtDate(cashDay.business_date)}
+                        </span>
+                      )}
+                    </label>
+                    <label>
+                      <span>Montant (Ar)</span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="any"
+                        value={paymentAmount}
+                        placeholder={String(
+                          Math.max(
+                            0,
+                            Math.round((paymentDoc.total_amount - paymentDoc.paid_amount) * 100) /
+                              100,
+                          ),
+                        )}
+                        onChange={(e) => setPaymentAmount(e.target.value)}
+                      />
+                    </label>
+                    <label className="payment-note">
+                      <span>Note</span>
+                      <input
+                        type="text"
+                        value={paymentNote}
+                        placeholder="Espèces, virement, chèque..."
+                        onChange={(e) => setPaymentNote(e.target.value)}
+                      />
+                    </label>
+                  </div>
+                  {error && <div className="error-banner">{error}</div>}
+                </>
+              ) : (
+                <div className="info-banner">
+                  Consultation seule : votre rôle ne permet pas d'ajouter un paiement.
+                </div>
+              )}
             </div>
             <footer className="form-actions">
               <button type="button" className="secondary" onClick={() => setPaymentDoc(null)}>
                 Fermer
               </button>
-              <button
-                type="submit"
-                className="primary"
-                disabled={busy || paymentDoc.status === "cancelled"}
-              >
-                Ajouter le paiement
-              </button>
+              {canManage && (
+                <button
+                  type="submit"
+                  className="primary"
+                  disabled={busy || paymentDoc.status === "cancelled"}
+                >
+                  Ajouter le paiement
+                </button>
+              )}
             </footer>
           </form>
         </Modal>

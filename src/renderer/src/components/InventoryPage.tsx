@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { InventoryLineView, InventorySessionView, StockLocation } from "@shared/types";
 import { api } from "../api";
+import { useAuth } from "../auth";
 import { errorMessage } from "../errors";
 import { Modal } from "./Modal";
 
@@ -58,6 +59,8 @@ function compareValues(a: string | number, b: string | number): number {
 }
 
 export default function InventoryPage() {
+  const { can } = useAuth();
+  const canManage = can("inventory.manage");
   const [sessions, setSessions] = useState<InventorySessionView[]>([]);
   const [locations, setLocations] = useState<StockLocation[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -423,14 +426,16 @@ export default function InventoryPage() {
           <p>Comptage physique, écarts et ajustements FIFO</p>
         </div>
         <div className="page-spacer" />
-        <button
-          type="button"
-          className="primary with-icon"
-          onClick={() => setShowCreate(true)}
-          disabled={locations.length === 0}
-        >
-          <Plus size={16} /> Nouvelle session
-        </button>
+        {canManage && (
+          <button
+            type="button"
+            className="primary with-icon"
+            onClick={() => setShowCreate(true)}
+            disabled={locations.length === 0}
+          >
+            <Plus size={16} /> Nouvelle session
+          </button>
+        )}
       </div>
 
       {error && <div className="error-banner">{error}</div>}
@@ -557,20 +562,22 @@ export default function InventoryPage() {
                   <td className="num">{session.counted_count}</td>
                   <td className="num">{session.discrepancy_count}</td>
                   <td className="actions">
-                    <div className="row-actions">
-                      {session.status !== "validated" && (
-                        <button
-                          type="button"
-                          className="icon-action danger"
-                          title="Supprimer"
-                          aria-label="Supprimer"
-                          disabled={busy}
-                          onClick={() => void removeSession(session.id)}
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                      )}
-                    </div>
+                    {canManage && (
+                      <div className="row-actions">
+                        {session.status !== "validated" && (
+                          <button
+                            type="button"
+                            className="icon-action danger"
+                            title="Supprimer"
+                            aria-label="Supprimer"
+                            disabled={busy}
+                            onClick={() => void removeSession(session.id)}
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -656,7 +663,7 @@ export default function InventoryPage() {
                 />{" "}
                 Écarts / non comptés
               </label>
-              {selected.status === "draft" && (
+              {canManage && selected.status === "draft" && (
                 <button
                   type="button"
                   className="secondary with-icon"
@@ -666,7 +673,7 @@ export default function InventoryPage() {
                   <Play size={16} /> Démarrer
                 </button>
               )}
-              {selected.status === "in_progress" && (
+              {canManage && selected.status === "in_progress" && (
                 <>
                   <button
                     type="button"
@@ -771,7 +778,7 @@ export default function InventoryPage() {
                         </td>
                         <td className="num">{fmtQty(line.expected_base)}</td>
                         <td className="num">
-                          {selected.status === "in_progress" ? (
+                          {canManage && selected.status === "in_progress" ? (
                             <input
                               type="number"
                               min="0"
@@ -801,7 +808,7 @@ export default function InventoryPage() {
                           )}
                         </td>
                         <td>
-                          {selected.status === "in_progress" ? (
+                          {canManage && selected.status === "in_progress" ? (
                             <input
                               type="text"
                               value={draftNotes[line.id] ?? ""}

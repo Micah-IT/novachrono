@@ -1,3 +1,5 @@
+import type { Permission } from "./permissions";
+
 export interface Category {
   id: number;
   name: string;
@@ -639,6 +641,95 @@ export interface Resource<T, C> {
   remove(id: number): Promise<void>;
 }
 
+/** Rôle applicatif : nom, description et permissions accordées. */
+export interface Role {
+  id: number;
+  name: string;
+  description: string | null;
+  permissions: Permission[];
+  is_system: 0 | 1;
+  user_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RoleInput {
+  name: string;
+  description?: string | null;
+  permissions: Permission[];
+}
+
+export interface User {
+  id: number;
+  username: string;
+  full_name: string;
+  role_id: number;
+  role_name: string;
+  active: 0 | 1;
+  created_at: string;
+  updated_at: string;
+  last_login_at: string | null;
+}
+
+export interface AuthUser extends User {
+  permissions: Permission[];
+}
+
+export interface SetupAdminInput {
+  username: string;
+  full_name: string;
+  password: string;
+}
+
+export interface LoginInput {
+  username: string;
+  password: string;
+}
+
+export interface AuthStatus {
+  needs_setup: boolean;
+  user: AuthUser | null;
+}
+
+export interface CreateUserInput {
+  username: string;
+  full_name: string;
+  role_id: number;
+  password: string;
+  active?: 0 | 1;
+}
+
+export interface UpdateUserInput {
+  username?: string;
+  full_name?: string;
+  role_id?: number;
+  active?: 0 | 1;
+  /** Nouveau mot de passe ; absent ou null = inchangé. */
+  password?: string | null;
+}
+
+export interface AuthApi {
+  status(): Promise<AuthStatus>;
+  setup(data: SetupAdminInput): Promise<AuthUser>;
+  login(data: LoginInput): Promise<AuthUser>;
+  logout(): Promise<void>;
+  me(): Promise<AuthUser | null>;
+}
+
+export interface UsersApi {
+  list(): Promise<User[]>;
+  create(data: CreateUserInput): Promise<User>;
+  update(id: number, data: UpdateUserInput): Promise<User>;
+  remove(id: number): Promise<void>;
+}
+
+export interface RolesApi {
+  list(): Promise<Role[]>;
+  create(data: RoleInput): Promise<Role>;
+  update(id: number, data: RoleInput): Promise<Role>;
+  remove(id: number): Promise<void>;
+}
+
 export interface Api {
   categories: Resource<Category, NewCategory>;
   units: Resource<Unit, NewUnit>;
@@ -658,4 +749,7 @@ export interface Api {
   backup: BackupApi;
   cash: CashApi;
   company: CompanyApi;
+  auth: AuthApi;
+  users: UsersApi;
+  roles: RolesApi;
 }
