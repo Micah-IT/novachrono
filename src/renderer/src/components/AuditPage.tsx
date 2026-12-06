@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { Download, RefreshCw } from "lucide-react";
 import type { AuditLogEntry } from "@shared/types";
 import { api } from "../api";
 import { errorMessage } from "../errors";
+import { downloadCsv } from "../utils/csv";
 
 const ACTION_LABELS: Record<string, string> = {
   create: "Création",
@@ -132,6 +133,20 @@ export default function AuditPage() {
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
+        <button
+          type="button"
+          className="secondary"
+          disabled={filtered.length === 0}
+          onClick={() =>
+            downloadCsv(
+              `journal-audit-${new Date().toISOString().slice(0, 10)}.csv`,
+              ["Date", "Action", "Entité", "ID", "Résumé", "Acteur"],
+              filtered.map((e) => [formatTimestamp(e.occurred_at), ACTION_LABELS[e.action] ?? e.action, ENTITY_LABELS[e.entity] ?? e.entity, e.entity_id ?? "", e.summary, e.actor]),
+            )
+          }
+        >
+          <Download size={14} /> Exporter CSV
+        </button>
         <button
           type="button"
           className="secondary"

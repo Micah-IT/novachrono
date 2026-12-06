@@ -84,7 +84,10 @@ const api: Api = {
   articlePackaging: crud<ArticlePackaging, NewArticlePackaging>("articlePackaging"),
   articleConsumptions: crud<ArticleConsumption, NewArticleConsumption>("articleConsumptions"),
   stockLocations: crud<StockLocation, NewStockLocation>("stockLocations"),
-  partners: crud<Partner, NewPartner>("partners"),
+  partners: {
+    ...crud<Partner, NewPartner>("partners"),
+    statement: (id: number) => ipcRenderer.invoke("partners:statement", id) as Promise<import("@shared/types").PartnerStatement>,
+  },
   stock: {
     levels: () => ipcRenderer.invoke("stock:levels") as Promise<StockLevel[]>,
     movements: (limit?: number) =>
@@ -143,6 +146,8 @@ const api: Api = {
     validate: (id: number) => ipcRenderer.invoke("trade:validate", id) as Promise<TradeDocument>,
     cancel: (id: number) => ipcRenderer.invoke("trade:cancel", id) as Promise<TradeDocument>,
     remove: (id: number) => ipcRenderer.invoke("trade:remove", id) as Promise<void>,
+    createReturn: (sourceId: number) =>
+      ipcRenderer.invoke("trade:createReturn", sourceId) as Promise<TradeDocument>,
     payments: (documentId: number) =>
       ipcRenderer.invoke("trade:payments", documentId) as Promise<TradePayment[]>,
     addPayment: (data: CreateTradePaymentInput) =>

@@ -192,7 +192,9 @@ CREATE TABLE IF NOT EXISTS trade_documents (
   payment_status TEXT NOT NULL DEFAULT 'unpaid' CHECK (payment_status IN ('unpaid', 'partial', 'paid')),
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   validated_at TEXT,
-  cancelled_at TEXT
+  cancelled_at TEXT,
+  is_return INTEGER NOT NULL DEFAULT 0 CHECK (is_return IN (0, 1)),
+  source_document_id INTEGER REFERENCES trade_documents(id) ON DELETE SET NULL
 );
 
 CREATE TABLE IF NOT EXISTS trade_lines (
@@ -218,6 +220,7 @@ CREATE TABLE IF NOT EXISTS trade_payments (
   amount REAL NOT NULL CHECK (amount > 0),
   paid_at TEXT NOT NULL,
   note TEXT,
+  method TEXT NOT NULL DEFAULT 'cash' CHECK (method IN ('cash', 'mobile_money', 'bank_transfer', 'check', 'other')),
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 

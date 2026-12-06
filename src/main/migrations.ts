@@ -431,6 +431,34 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    version: 19,
+    name: "trade-returns-and-payment-method",
+    up: (db) => {
+      const tradeCols = tableColumns(db, "trade_documents");
+      if (tradeCols.size > 0) {
+        if (!tradeCols.has("is_return")) {
+          db.exec(
+            "ALTER TABLE trade_documents ADD COLUMN is_return INTEGER NOT NULL DEFAULT 0 CHECK (is_return IN (0, 1))",
+          );
+        }
+        if (!tradeCols.has("source_document_id")) {
+          db.exec(
+            "ALTER TABLE trade_documents ADD COLUMN source_document_id INTEGER REFERENCES trade_documents(id) ON DELETE SET NULL",
+          );
+        }
+        db.exec(
+          "CREATE INDEX IF NOT EXISTS idx_trade_documents_source ON trade_documents(source_document_id)",
+        );
+      }
+      const payCols = tableColumns(db, "trade_payments");
+      if (payCols.size > 0 && !payCols.has("method")) {
+        db.exec(
+          "ALTER TABLE trade_payments ADD COLUMN method TEXT NOT NULL DEFAULT 'cash' CHECK (method IN ('cash', 'mobile_money', 'bank_transfer', 'check', 'other'))",
+        );
+      }
+    },
+  },
 ];
 
 export function migrate(db: DatabaseSync, options: MigrateOptions): MigrateResult {

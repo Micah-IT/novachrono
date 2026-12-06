@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardList,
+  Download,
   Play,
   Plus,
   Trash2,
@@ -13,6 +14,7 @@ import type { InventoryLineView, InventorySessionView, StockLocation } from "@sh
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { errorMessage } from "../errors";
+import { downloadCsv } from "../utils/csv";
 import { Modal } from "./Modal";
 
 const quantityFormatter = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 });
@@ -663,6 +665,27 @@ export default function InventoryPage() {
                 />{" "}
                 Écarts / non comptés
               </label>
+              <button
+                type="button"
+                className="secondary with-icon"
+                disabled={busy || filteredLines.length === 0}
+                onClick={() =>
+                  downloadCsv(
+                    `inventaire-${selected.reference}.csv`,
+                    ["Article", "Lot", "Attendu", "Compté", "Écart", "Note"],
+                    filteredLines.map((line) => [
+                      line.article_name,
+                      line.lot_reference ?? "",
+                      line.expected_base,
+                      line.counted_base ?? "",
+                      (line.counted_base ?? 0) - line.expected_base,
+                      line.note ?? "",
+                    ]),
+                  )
+                }
+              >
+                <Download size={16} /> CSV
+              </button>
               {canManage && selected.status === "draft" && (
                 <button
                   type="button"

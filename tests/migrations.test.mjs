@@ -1,4 +1,4 @@
-import assert from "node:assert/strict";
+﻿import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -37,7 +37,7 @@ function count(db, table) {
   return Number(db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n);
 }
 
-test("ancienne base : données conservées, kind migré vers stockable", () => {
+test("ancienne base : donnÃ©es conservÃ©es, kind migrÃ© vers stockable", () => {
   withDb((db) => {
     db.exec(`
       CREATE TABLE article_categories (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, parent_id INTEGER, description TEXT);
@@ -86,6 +86,7 @@ test("ancienne base : données conservées, kind migré vers stockable", () => {
       "cash-days",
       "company-settings",
       "auth-users-roles",
+      "trade-returns-and-payment-method",
     ]);
     assert.equal(backupLabel, "pre-migration");
 
@@ -105,7 +106,7 @@ test("ancienne base : données conservées, kind migré vers stockable", () => {
   });
 });
 
-test("base déjà migrée : aucune perte, versions enregistrées une fois", () => {
+test("base dÃ©jÃ  migrÃ©e : aucune perte, versions enregistrÃ©es une fois", () => {
   withDb((db) => {
     db.exec(SCHEMA);
     db.prepare(
@@ -113,7 +114,7 @@ test("base déjà migrée : aucune perte, versions enregistrées une fois", () =
     ).run("Couverture");
 
     const first = migrate(db, { schema: SCHEMA, backup: () => "backup.db" });
-    assert.equal(first.applied.length, 18);
+    assert.equal(first.applied.length, 19);
     const row = db.prepare("SELECT * FROM articles WHERE name = 'Couverture'").get();
     assert.equal(row.stockable, 1);
     assert.equal(row.unit_price, 100);
@@ -127,9 +128,9 @@ test("base déjà migrée : aucune perte, versions enregistrées une fois", () =
 test("base neuve : contraintes de consommation actives", () => {
   withDb((db) => {
     const first = migrate(db, { schema: SCHEMA });
-    assert.equal(first.applied.length, 18);
+    assert.equal(first.applied.length, 19);
     assert.equal(first.backupPath, null);
-    assert.equal(count(db, "schema_migrations"), 18);
+    assert.equal(count(db, "schema_migrations"), 19);
     assert.equal(columns(db, "articles").has("kind"), false);
     assert.equal(columns(db, "article_consumptions").has("consumed_packaging_id"), true);
     assert.equal(columns(db, "stock_movements").has("service_quantity"), true);
@@ -177,9 +178,9 @@ test("base neuve : contraintes de consommation actives", () => {
   });
 });
 
-test("migration 3 : conditionnement ajouté sur une base existante", () => {
+test("migration 3 : conditionnement ajoutÃ© sur une base existante", () => {
   withDb((db) => {
-    // État laissé par la version précédente : consommation sans conditionnement.
+    // Ã‰tat laissÃ© par la version prÃ©cÃ©dente : consommation sans conditionnement.
     db.exec(`
       CREATE TABLE articles (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -228,6 +229,7 @@ test("migration 3 : conditionnement ajouté sur une base existante", () => {
       "cash-days",
       "company-settings",
       "auth-users-roles",
+      "trade-returns-and-payment-method",
     ]);
     assert.equal(columns(db, "article_consumptions").has("consumed_packaging_id"), true);
     assert.equal(columns(db, "stock_layers").has("remaining_base"), true);
@@ -238,7 +240,7 @@ test("migration 3 : conditionnement ajouté sur une base existante", () => {
   });
 });
 
-test("conditionnement consommé : conversion et suppression protégée", () => {
+test("conditionnement consommÃ© : conversion et suppression protÃ©gÃ©e", () => {
   withDb((db) => {
     migrate(db, { schema: SCHEMA });
     db.prepare("INSERT INTO articles (name, stockable) VALUES ('Impression', 0)").run();
@@ -267,9 +269,9 @@ test("conditionnement consommé : conversion et suppression protégée", () => {
   });
 });
 
-test("échec en cours de migration : rollback de la migration fautive", () => {
+test("Ã©chec en cours de migration : rollback de la migration fautive", () => {
   withDb((db) => {
-    // Base ancienne complète, avec un index sur kind qui empêchera DROP COLUMN.
+    // Base ancienne complÃ¨te, avec un index sur kind qui empÃªchera DROP COLUMN.
     db.exec(`
       CREATE TABLE article_categories (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, parent_id INTEGER, description TEXT);
       CREATE TABLE units (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL UNIQUE, name TEXT NOT NULL);
@@ -291,7 +293,7 @@ test("échec en cours de migration : rollback de la migration fautive", () => {
 
     assert.throws(() => migrate(db, { schema: SCHEMA }));
 
-    // La migration 1 est validée, la 2 échoue puis est annulée intégralement.
+    // La migration 1 est validÃ©e, la 2 Ã©choue puis est annulÃ©e intÃ©gralement.
     const versions = db
       .prepare("SELECT version FROM schema_migrations ORDER BY version")
       .all()
@@ -306,7 +308,7 @@ test("échec en cours de migration : rollback de la migration fautive", () => {
   });
 });
 
-test("migration 5 : référence des lots ajoutée sur une base v4", () => {
+test("migration 5 : rÃ©fÃ©rence des lots ajoutÃ©e sur une base v4", () => {
   withDb((db) => {
     db.exec(`
       CREATE TABLE stock_movements (
@@ -375,6 +377,7 @@ test("migration 5 : référence des lots ajoutée sur une base v4", () => {
       "cash-days",
       "company-settings",
       "auth-users-roles",
+      "trade-returns-and-payment-method",
     ]);
     assert.equal(columns(db, "stock_movements").has("reference_locked"), true);
     assert.equal(columns(db, "stock_layers").has("reference"), true);
@@ -383,7 +386,7 @@ test("migration 5 : référence des lots ajoutée sur une base v4", () => {
   });
 });
 
-test("migration 11 : mouvement d'achat futur recalé sur la validation", () => {
+test("migration 11 : mouvement d'achat futur recalÃ© sur la validation", () => {
   withDb((db) => {
     db.exec(SCHEMA);
     db.exec(
@@ -420,13 +423,14 @@ test("migration 11 : mouvement d'achat futur recalé sur la validation", () => {
       "cash-days",
       "company-settings",
       "auth-users-roles",
+      "trade-returns-and-payment-method",
     ]);
     const movement = db.prepare("SELECT occurred_at FROM stock_movements WHERE id = 1").get();
     assert.equal(movement.occurred_at, "2026-12-04 03:00:00");
   });
 });
 
-test("migration 12 : prix de vente ajouté aux conditionnements existants", () => {
+test("migration 12 : prix de vente ajoutÃ© aux conditionnements existants", () => {
   withDb((db) => {
     db.exec(`
       CREATE TABLE article_packaging (
@@ -472,6 +476,7 @@ test("migration 12 : prix de vente ajouté aux conditionnements existants", () =
       "cash-days",
       "company-settings",
       "auth-users-roles",
+      "trade-returns-and-payment-method",
     ]);
     assert.equal(columns(db, "article_packaging").has("unit_price"), true);
     assert.equal(columns(db, "lot_sale_prices").has("unit_price"), true);
@@ -479,3 +484,4 @@ test("migration 12 : prix de vente ajouté aux conditionnements existants", () =
     assert.equal(row.unit_price, 0);
   });
 });
+

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Package, RefreshCw, Wallet, XCircle } from "lucide-react";
+import { AlertTriangle, Download, Package, RefreshCw, Wallet, XCircle } from "lucide-react";
 import type { StockLevel } from "@shared/types";
 import { api } from "../api";
 import { errorMessage } from "../errors";
+import { downloadCsv } from "../utils/csv";
 import { formatMoney, formatQuantity, statusOf } from "./stock/stock-format";
 
 interface ArticleSummary {
@@ -123,6 +124,23 @@ export default function StockSituationPage() {
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => {
+            downloadCsv(
+              `situation-stock-${new Date().toISOString().slice(0, 10)}.csv`,
+              ["Article", "Emplacement", "Quantité", "Unité", "Valeur", "Seuil", "État"],
+              filteredLevels.map((r) => {
+                const s = statusOf(r);
+                return [r.article_name, r.location_name, r.quantity_base, r.unit_name ?? "", r.value, r.min_stock || "", s.label];
+              }),
+            );
+          }}
+          disabled={loading || filteredLevels.length === 0}
+        >
+          <Download size={14} /> Exporter CSV
+        </button>
         <button
           type="button"
           className="secondary"

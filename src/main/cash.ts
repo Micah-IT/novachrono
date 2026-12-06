@@ -57,8 +57,14 @@ function paymentTotals(
   const row = db
     .prepare(
       `SELECT
-         COALESCE(SUM(CASE WHEN d.kind = 'sale' THEN tp.amount ELSE 0 END), 0) AS sales_in,
-         COALESCE(SUM(CASE WHEN d.kind = 'purchase' THEN tp.amount ELSE 0 END), 0) AS purchases_out
+         COALESCE(SUM(CASE
+           WHEN d.kind = 'sale' AND d.is_return = 0 THEN tp.amount
+           WHEN d.kind = 'purchase' AND d.is_return = 1 THEN tp.amount
+           ELSE 0 END), 0) AS sales_in,
+         COALESCE(SUM(CASE
+           WHEN d.kind = 'purchase' AND d.is_return = 0 THEN tp.amount
+           WHEN d.kind = 'sale' AND d.is_return = 1 THEN tp.amount
+           ELSE 0 END), 0) AS purchases_out
        FROM trade_payments tp
        JOIN trade_documents d ON d.id = tp.document_id
        WHERE d.status <> 'cancelled' AND tp.paid_at = ?`,

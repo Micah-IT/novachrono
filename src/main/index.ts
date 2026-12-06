@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { app, BrowserWindow } from "electron";
 import { registerIpc } from "./ipc";
+import { runAutoBackup } from "./backup";
 
 const isDev = !app.isPackaged;
 
@@ -28,15 +29,33 @@ function createWindow(): void {
   }
 }
 
-app.whenReady().then(() => {
-  registerIpc();
-  createWindow();
+const gotLock = app.requestSingleInstanceLock();
 
-  app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    const [window] = BrowserWindow.getAllWindows();
+    if (!window) return;
+    if (window.isMinimized()) window.restore();
+    window.focus();
   });
-});
 
-app.on("window-all-closed", () => {
-  if (process.platform !== "darwin") app.quit();
-});
+  app.whenReady().then(() => {
+    registerIpc();
+    try {
+      runAutoBackup();
+    } catch (error) {
+      console.error("Sauvegarde automatique impossible :", error);
+    }
+    createWindow();
+
+    app.on("activate", () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+  });
+
+  app.on("window-all-closed", () => {
+    if (process.platform !== "darwin") app.quit();
+  });
+}

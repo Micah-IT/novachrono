@@ -166,6 +166,10 @@ export function registerIpc(): void {
     bind(name, resource, managePermission);
   }
 
+  handle("partners:statement", (_event, id) => repository.partners.statement(id as number), {
+    permission: "partners.view",
+  });
+
   // --- Stock ------------------------------------------------------------
   handle("stock:levels", () => repository.stock.levels());
   handle("stock:movements", (_event, limit) =>
@@ -263,6 +267,10 @@ export function registerIpc(): void {
   handle("trade:remove", (_event, id) => {
     requireTrade(tradeKindOf(id), "manage");
     return repository.trade.remove(id as number);
+  });
+  handle("trade:createReturn", (_event, sourceId) => {
+    requireTrade(tradeKindOf(sourceId), "manage");
+    return repository.trade.createReturn(sourceId as number);
   });
   handle("trade:payments", (_event, documentId) => {
     requireTrade(tradeKindOf(documentId), "view");

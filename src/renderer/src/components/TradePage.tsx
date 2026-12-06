@@ -7,6 +7,7 @@ import {
   FileDown,
   Pencil,
   Plus,
+  RotateCcw,
   Trash2,
   Wallet,
   XCircle,
@@ -48,6 +49,16 @@ const STATUS: Record<string, string> = {
   cancelled: "Annulé",
 };
 const PAYMENT: Record<string, string> = { unpaid: "Non payé", partial: "Partiel", paid: "Payé" };
+const PAYMENT_METHODS: Array<{ value: "cash" | "mobile_money" | "bank_transfer" | "check" | "other"; label: string }> = [
+  { value: "cash", label: "Espèces" },
+  { value: "mobile_money", label: "Mobile money" },
+  { value: "bank_transfer", label: "Virement" },
+  { value: "check", label: "Chèque" },
+  { value: "other", label: "Autre" },
+];
+const PAYMENT_METHOD_LABEL: Record<string, string> = Object.fromEntries(
+  PAYMENT_METHODS.map((m) => [m.value, m.label]),
+);
 const PAGE_SIZES = [10, 25, 50];
 
 interface DraftLine {
@@ -127,10 +138,12 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
   const [paymentAmount, setPaymentAmount] = useState("");
   const [paymentDate, setPaymentDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [paymentNote, setPaymentNote] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState<"cash" | "mobile_money" | "bank_transfer" | "check" | "other">("cash");
   const [payNow, setPayNow] = useState(false);
   const [payNowAmount, setPayNowAmount] = useState("");
   const [payNowDate, setPayNowDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [payNowNote, setPayNowNote] = useState("");
+  const [payNowMethod, setPayNowMethod] = useState<"cash" | "mobile_money" | "bank_transfer" | "check" | "other">("cash");
   const [pdfData, setPdfData] = useState<{
     document: TradeDocumentView;
     lines: TradeLineView[];
@@ -522,7 +535,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
         };
       });
       let payment:
-        { amount: number; full?: boolean; paid_at?: string; note?: string | null } | undefined;
+        { amount: number; full?: boolean; paid_at?: string; note?: string | null; method?: "cash" | "mobile_money" | "bank_transfer" | "check" | "other" } | undefined;
       if (!isPurchase && !editing && payNow) {
         const raw = payNowAmount.trim();
         const total = payloadLines.reduce((sum, line) => sum + line.quantity * line.unit_price, 0);
@@ -533,6 +546,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
             full: true,
             paid_at: payNowDate || date,
             note: payNowNote.trim() || null,
+            method: payNowMethod,
           };
         } else {
           const amount = Number(raw.replace(",", "."));
@@ -546,6 +560,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
             amount,
             paid_at: payNowDate || date,
             note: payNowNote.trim() || null,
+            method: payNowMethod,
           };
         }
       }
@@ -613,12 +628,28 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
     }
   }
 
+  async function createReturn(id: number) {
+    if (!window.confirm("Créer un avoir/retour en brouillon à partir de ce document validé ?")) return;
+    setBusy(true);
+    setError("");
+    try {
+      const doc = await api.trade.createReturn(id);
+      await load();
+      setSelectedId(doc.id);
+    } catch (r) {
+      setError(errorMessage(r));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function openPayments(doc: TradeDocumentView) {
     setPaymentDoc(doc);
     setPayments([]);
     setPaymentAmount("");
     setPaymentDate(cashDay?.business_date ?? new Date().toISOString().slice(0, 10));
     setPaymentNote("");
+    setPaymentMethod("cash");
     setBusy(true);
     setError("");
     try {
@@ -655,9 +686,11 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
         amount,
         paid_at: paymentDate || new Date().toISOString().slice(0, 10),
         note: paymentNote.trim() || null,
+        method: paymentMethod,
       });
       setPaymentAmount("");
       setPaymentNote("");
+      setPaymentMethod("cash");
       await refreshPayments(paymentDoc.id);
       await load();
       if (selectedId === paymentDoc.id) await loadDetail(paymentDoc.id);
@@ -846,6 +879,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                     >
                       {doc.reference}
                     </button>
+                    {doc.is_return === 1 && <span className="stock-badge out" style={{ marginLeft: 6 }}>Avoir</span>}
                   </td>
                   <td>{fmtDate(doc.date)}</td>
                   <td title={doc.partner_name}>
@@ -916,6 +950,18 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                           onClick={() => void openPayments(doc)}
                         >
                           <Wallet size={16} />
+                        </button>
+                      )}
+                      {canManage && doc.status === "validated" && doc.is_return !== 1 && (
+                        <button
+                          type="button"
+                          className="icon-action"
+                          title="Créer un avoir / retour"
+                          aria-label="Créer un avoir / retour"
+                          disabled={busy}
+                          onClick={() => void createReturn(doc.id)}
+                        >
+                          <RotateCcw size={16} />
                         </button>
                       )}
                       <button
@@ -1006,6 +1052,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
               <div className="page-heading">
                 <p style={{ margin: 0 }}>
                   {fmtDate(selected.date)} · {selected.location_name} · {STATUS[selected.status]}
+                  {selected.is_return === 1 ? " · Avoir/retour" : ""}
                   {!isPurchase && (selected.contact_name || selected.contact_phone)
                     ? ` · ${[selected.contact_name, selected.contact_phone].filter(Boolean).join(" / ")}`
                     : ""}
@@ -1039,6 +1086,16 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                     <XCircle size={16} /> Annuler
                   </button>
                 </>
+              )}
+              {canManage && selected.status === "validated" && selected.is_return !== 1 && (
+                <button
+                  type="button"
+                  className="secondary with-icon"
+                  disabled={busy}
+                  onClick={() => void createReturn(selected.id)}
+                >
+                  <RotateCcw size={16} /> Avoir / retour
+                </button>
               )}
             </div>
             <div className="table-toolbar">
@@ -1452,6 +1509,14 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                           onChange={(e) => setPayNowAmount(e.target.value)}
                         />
                       </label>
+                      <label>
+                        <span>Mode</span>
+                        <select value={payNowMethod} onChange={(e) => setPayNowMethod(e.target.value as any)}>
+                          {PAYMENT_METHODS.map((m) => (
+                            <option key={m.value} value={m.value}>{m.label}</option>
+                          ))}
+                        </select>
+                      </label>
                       <label className="payment-note">
                         <span>Note</span>
                         <input
@@ -1550,6 +1615,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                     <tr>
                       <th>Date</th>
                       <th className="num">Montant</th>
+                      <th>Mode</th>
                       <th>Note</th>
                       <th />
                     </tr>
@@ -1559,6 +1625,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                       <tr key={payment.id}>
                         <td>{fmtDate(payment.paid_at)}</td>
                         <td className="num">{fmtMoney(payment.amount)}</td>
+                        <td>{PAYMENT_METHOD_LABEL[payment.method] ?? payment.method ?? "—"}</td>
                         <td title={payment.note ?? ""}>{payment.note || "—"}</td>
                         <td className="actions">
                           {canManage && (
@@ -1578,7 +1645,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                     ))}
                     {payments.length === 0 && (
                       <tr>
-                        <td className="empty" colSpan={4}>
+                        <td className="empty" colSpan={5}>
                           Aucun paiement
                         </td>
                       </tr>
@@ -1621,6 +1688,14 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                         )}
                         onChange={(e) => setPaymentAmount(e.target.value)}
                       />
+                    </label>
+                    <label>
+                      <span>Mode</span>
+                      <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value as any)}>
+                        {PAYMENT_METHODS.map((m) => (
+                          <option key={m.value} value={m.value}>{m.label}</option>
+                        ))}
+                      </select>
                     </label>
                     <label className="payment-note">
                       <span>Note</span>

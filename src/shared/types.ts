@@ -299,6 +299,7 @@ export type PartnerKind = "supplier" | "customer" | "both";
 export type TradeKind = "purchase" | "sale";
 export type TradeStatus = "draft" | "validated" | "cancelled";
 export type PaymentStatus = "unpaid" | "partial" | "paid";
+export type PaymentMethod = "cash" | "mobile_money" | "bank_transfer" | "check" | "other";
 
 export interface Partner {
   id: number;
@@ -308,6 +309,30 @@ export interface Partner {
   email: string | null;
   address: string | null;
   note: string | null;
+}
+
+export interface PartnerStatementLine {
+  id: number;
+  reference: string;
+  kind: TradeKind;
+  is_return: 0 | 1;
+  status: TradeStatus;
+  date: string;
+  total_amount: number;
+  paid_amount: number;
+  balance: number;
+  payment_status: PaymentStatus;
+}
+
+export interface PartnerStatement {
+  partner: Partner;
+  documents: PartnerStatementLine[];
+  totals: {
+    sales_total: number;
+    purchases_total: number;
+    paid: number;
+    balance: number;
+  };
 }
 
 export interface TradeDocument {
@@ -327,6 +352,8 @@ export interface TradeDocument {
   created_at: string;
   validated_at: string | null;
   cancelled_at: string | null;
+  is_return: 0 | 1;
+  source_document_id: number | null;
 }
 
 export interface TradeLine {
@@ -375,6 +402,8 @@ export interface CreateTradeDocumentInput {
   location_id: number;
   date: string;
   note?: string | null;
+  is_return?: boolean;
+  source_document_id?: number | null;
   lines: TradeLineInput[];
   /** Encaissement immédiat enregistré en même temps que la vente. */
   payment?: {
@@ -383,6 +412,7 @@ export interface CreateTradeDocumentInput {
     full?: boolean;
     paid_at?: string;
     note?: string | null;
+    method?: PaymentMethod;
   } | null;
 }
 
@@ -402,6 +432,7 @@ export interface TradePayment {
   amount: number;
   paid_at: string;
   note: string | null;
+  method: PaymentMethod;
   created_at: string;
 }
 
@@ -410,6 +441,7 @@ export interface CreateTradePaymentInput {
   amount: number;
   paid_at: string;
   note?: string | null;
+  method?: PaymentMethod;
 }
 
 export interface TradeApi {
@@ -420,6 +452,7 @@ export interface TradeApi {
   validate(id: number): Promise<TradeDocument>;
   cancel(id: number): Promise<TradeDocument>;
   remove(id: number): Promise<void>;
+  createReturn(sourceId: number): Promise<TradeDocument>;
   payments(documentId: number): Promise<TradePayment[]>;
   addPayment(data: CreateTradePaymentInput): Promise<TradePayment>;
   removePayment(documentId: number, paymentId: number): Promise<void>;
@@ -730,6 +763,10 @@ export interface RolesApi {
   remove(id: number): Promise<void>;
 }
 
+export interface PartnersApi extends Resource<Partner, NewPartner> {
+  statement(id: number): Promise<PartnerStatement>;
+}
+
 export interface Api {
   categories: Resource<Category, NewCategory>;
   units: Resource<Unit, NewUnit>;
@@ -738,7 +775,7 @@ export interface Api {
   articlePackaging: Resource<ArticlePackaging, NewArticlePackaging>;
   articleConsumptions: Resource<ArticleConsumption, NewArticleConsumption>;
   stockLocations: Resource<StockLocation, NewStockLocation>;
-  partners: Resource<Partner, NewPartner>;
+  partners: PartnersApi;
   stock: StockApi;
   lotPrices: LotPriceApi;
   inventory: InventoryApi;

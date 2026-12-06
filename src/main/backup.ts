@@ -6,6 +6,10 @@ import { writeAudit } from "./audit.ts";
 import { backupDatabase, closeDb, getDatabasePaths, getDb } from "./db.ts";
 import { domainError } from "./errors.ts";
 
+const AUTO_BACKUP_PREFIX = "novachrono-auto-";
+const AUTO_BACKUP_MAX = 14;
+const AUTO_BACKUP_MIN_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
 function entryFor(file: string): BackupEntry {
   const stats = statSync(file);
   return {
@@ -23,6 +27,40 @@ export function listBackups(): BackupEntry[] {
     .filter((name) => name.endsWith(".db"))
     .map((name) => entryFor(join(backupDir, name)))
     .toSorted((a, b) => b.created_at.localeCompare(a.created_at));
+}
+
+function pruneAutoBackups(): number {
+  const auto = listBackups().filter((entry) => entry.name.startsWith(AUTO_BACKUP_PREFIX));
+  const stale = auto.slice(AUTO_BACKUP_MAX);
+  const { backupDir } = getDatabasePaths();
+  for (const entry of stale) {
+    rmSync(join(backupDir, entry.name), { force: true });
+  }
+  return stale.length;
+}
+
+/** Sauvegarde automatique quotidienne locale, avec rétention des sauvegardes auto. */
+export function runAutoBackup(): BackupEntry | null {
+  const lastAuto = listBackups().find((entry) => entry.name.startsWith(AUTO_BACKUP_PREFIX));
+  if (lastAuto) {
+    const age = Date.now() - new Date(lastAuto.created_at).getTime();
+    if (Number.isFinite(age) && age < AUTO_BACKUP_MIN_INTERVAL_MS) {
+      pruneAutoBackups();
+      return null;
+    }
+  }
+  const file = backupDatabase("auto");
+  pruneAutoBackups();
+  try {
+    writeAudit(getDb(), {
+      action: "backup",
+      entity: "backup",
+      summary: `Sauvegarde automatique ${basename(file)}`,
+    });
+  } catch {
+    // La sauvegarde fichier existe déjà ; l'audit ne doit pas la faire échouer.
+  }
+  return entryFor(file);
 }
 
 export function createManualBackup(): BackupEntry {

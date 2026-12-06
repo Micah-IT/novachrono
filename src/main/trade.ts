@@ -49,8 +49,8 @@ function getDocument(db: DatabaseSync, id: number): TradeDocument {
   return row;
 }
 
-function nextReference(db: DatabaseSync, kind: TradeKind): string {
-  const prefix = kind === "purchase" ? "ACH" : "VTE";
+function nextReference(db: DatabaseSync, kind: TradeKind, isReturn: boolean): string {
+  const prefix = isReturn ? (kind === "purchase" ? "AVF" : "AVC") : kind === "purchase" ? "ACH" : "VTE";
   const year = new Date().getFullYear();
   const base = `${prefix}-${year}-`;
   const row = db
@@ -356,6 +356,12 @@ export function getTradeDocument(
   return { document, lines };
 }
 
+function normalizePaymentMethod(value: unknown): "cash" | "mobile_money" | "bank_transfer" | "check" | "other" {
+  return value === "mobile_money" || value === "bank_transfer" || value === "check" || value === "other"
+    ? value
+    : "cash";
+}
+
 export function createTradeDocument(
   db: DatabaseSync,
   input: CreateTradeDocumentInput,
@@ -364,21 +370,30 @@ export function createTradeDocument(
     requireOpenCashDay(db);
     if (input.kind !== "purchase" && input.kind !== "sale")
       throw new Error("Type de document invalide.");
+    const isReturn = input.is_return === true;
     assertPartnerKind(db, input.partner_id ?? null, input.kind);
     assertLocation(db, input.location_id);
     let lines = normalizeLines(db, input.lines, input.kind);
-    if (input.kind === "sale") {
+    if (input.kind === "sale" && !isReturn) {
       lines = expandSaleLines(db, input.location_id, lines);
     }
-    const reference = nextReference(db, input.kind);
+    if (input.kind === "purchase" && isReturn) {
+      // Retour fournisseur : on sort du stock, donc on vérifie la dispo par lot.
+      lines = expandSaleLines(db, input.location_id, lines);
+    }
+    const reference = nextReference(db, input.kind, isReturn);
     const date = normalizeDate(input.date);
     const note = input.note?.trim() || null;
     const contactName = normalizeContact(input.contact_name);
     const contactPhone = normalizeContact(input.contact_phone);
+    const sourceId =
+      typeof input.source_document_id === "number" && Number.isFinite(input.source_document_id)
+        ? input.source_document_id
+        : null;
     const info = db
       .prepare(
-        `INSERT INTO trade_documents (reference, kind, partner_id, contact_name, contact_phone, location_id, status, date, note, total_amount)
-         VALUES (?, ?, ?, ?, ?, ?, 'draft', ?, ?, 0)`,
+        `INSERT INTO trade_documents (reference, kind, partner_id, contact_name, contact_phone, location_id, status, date, note, total_amount, is_return, source_document_id)
+         VALUES (?, ?, ?, ?, ?, ?, 'draft', ?, ?, 0, ?, ?)`,
       )
       .run(
         reference,
@@ -389,6 +404,8 @@ export function createTradeDocument(
         input.location_id,
         date,
         note,
+        isReturn ? 1 : 0,
+        sourceId,
       );
     const id = Number(info.lastInsertRowid);
     replaceLines(db, id, lines);
@@ -407,8 +424,8 @@ export function createTradeDocument(
       const paidAt = normalizeDate(input.payment.paid_at || date);
       requireOpenCashDayForDate(db, paidAt);
       db.prepare(
-        "INSERT INTO trade_payments (document_id, amount, paid_at, note) VALUES (?, ?, ?, ?)",
-      ).run(id, amount, paidAt, input.payment.note?.trim() || null);
+        "INSERT INTO trade_payments (document_id, amount, paid_at, note, method) VALUES (?, ?, ?, ?, ?)",
+      ).run(id, amount, paidAt, input.payment.note?.trim() || null, normalizePaymentMethod(input.payment.method));
       refreshDocumentPayment(db, id);
     }
     return getDocument(db, id);
@@ -438,7 +455,9 @@ export function updateTradeDocument(
     ).run(partnerId, contactName, contactPhone, locationId, date, note, id);
     if (input.lines) {
       let lines = normalizeLines(db, input.lines, doc.kind);
-      if (doc.kind === "sale") {
+      const isReturn = (doc as TradeDocument & { is_return?: number }).is_return === 1;
+      const issuesStock = (doc.kind === "sale" && !isReturn) || (doc.kind === "purchase" && isReturn);
+      if (issuesStock) {
         lines = expandSaleLines(db, locationId, lines);
       }
       replaceLines(db, id, lines);
@@ -476,7 +495,10 @@ export function validateTradeDocument(db: DatabaseSync, id: number): TradeDocume
     let lines = readTradeLines(db, id);
     if (!lines.length) throw new Error("Le document ne contient aucune ligne.");
 
-    if (doc.kind === "sale") {
+    const isReturn = (doc as TradeDocument & { is_return?: number }).is_return === 1;
+    const issuesStock = (doc.kind === "sale" && !isReturn) || (doc.kind === "purchase" && isReturn);
+
+    if (issuesStock) {
       const normalized: NormalizedTradeLine[] = lines.map((line) => ({
         ...line,
         base_quantity: toBaseQuantity(db, line.article_id, line.packaging_id, line.quantity),
@@ -497,7 +519,14 @@ export function validateTradeDocument(db: DatabaseSync, id: number): TradeDocume
       }
     }
 
-    const groupNote = `${doc.kind === "purchase" ? "Achat" : "Vente"} ${doc.reference}`;
+    const label = isReturn
+      ? doc.kind === "purchase"
+        ? "Retour fournisseur"
+        : "Avoir client"
+      : doc.kind === "purchase"
+        ? "Achat"
+        : "Vente";
+    const groupNote = `${label} ${doc.reference}`;
     // La date du document peut être passée ; on garde alors la fin de ce jour.
     // Si elle est aujourd'hui ou future, on prend l'heure réelle de validation
     // pour ne jamais créer un mouvement daté dans le futur.
@@ -507,18 +536,7 @@ export function validateTradeDocument(db: DatabaseSync, id: number): TradeDocume
         ? new Date().toISOString()
         : endOfDocumentDay.toISOString();
     for (const line of lines) {
-      if (doc.kind === "purchase") {
-        receiveStock(db, {
-          article_id: line.article_id,
-          location_id: doc.location_id,
-          packaging_id: line.packaging_id,
-          quantity: line.quantity,
-          total_cost: line.line_total,
-          reference: line.reference ?? doc.reference,
-          note: groupNote,
-          occurred_at: occurredAt,
-        });
-      } else {
+      if (issuesStock) {
         issueStock(db, {
           article_id: line.article_id,
           location_id: doc.location_id,
@@ -526,6 +544,17 @@ export function validateTradeDocument(db: DatabaseSync, id: number): TradeDocume
           quantity: line.quantity,
           reference: line.reference,
           lot_locked: line.reference_locked === 1,
+          note: groupNote,
+          occurred_at: occurredAt,
+        });
+      } else {
+        receiveStock(db, {
+          article_id: line.article_id,
+          location_id: doc.location_id,
+          packaging_id: line.packaging_id,
+          quantity: line.quantity,
+          total_cost: line.line_total,
+          reference: line.reference ?? doc.reference,
           note: groupNote,
           occurred_at: occurredAt,
         });
@@ -592,9 +621,15 @@ export function addTradePayment(db: DatabaseSync, input: CreateTradePaymentInput
     requireOpenCashDayForDate(db, paidAt);
     const info = db
       .prepare(
-        "INSERT INTO trade_payments (document_id, amount, paid_at, note) VALUES (?, ?, ?, ?)",
+        "INSERT INTO trade_payments (document_id, amount, paid_at, note, method) VALUES (?, ?, ?, ?, ?)",
       )
-      .run(input.document_id, roundQuantity(input.amount), paidAt, input.note?.trim() || null);
+      .run(
+        input.document_id,
+        roundQuantity(input.amount),
+        paidAt,
+        input.note?.trim() || null,
+        normalizePaymentMethod((input as { method?: unknown }).method),
+      );
     refreshDocumentPayment(db, doc.id);
     const payment = db
       .prepare("SELECT * FROM trade_payments WHERE id = ?")
@@ -628,5 +663,41 @@ export function removeTradeDocument(db: DatabaseSync, id: number): void {
       assertPaymentDayNotClosed(db, payment.paid_at);
     }
     db.prepare("DELETE FROM trade_documents WHERE id = ?").run(id);
+  });
+}
+
+/** Crée un brouillon d'avoir/retour à partir d'un document validé. */
+export function createReturnDraft(db: DatabaseSync, sourceId: number): TradeDocument {
+  return withSavepoint(db, () => {
+    const source = getDocument(db, sourceId);
+    if (source.status !== "validated") {
+      throw new Error("Seul un document validé peut faire l'objet d'un avoir/retour.");
+    }
+    const lines = readTradeLines(db, sourceId);
+    if (!lines.length) throw new Error("Le document source ne contient aucune ligne.");
+    const isReturn = (source as TradeDocument & { is_return?: number }).is_return === 1;
+    if (isReturn) {
+      throw new Error("Impossible de créer un avoir à partir d'un avoir/retour.");
+    }
+    return createTradeDocument(db, {
+      kind: source.kind,
+      partner_id: source.partner_id,
+      contact_name: source.contact_name,
+      contact_phone: source.contact_phone,
+      location_id: source.location_id,
+      date: new Date().toISOString().slice(0, 10),
+      note: `Avoir/retour de ${source.reference}`,
+      is_return: true,
+      source_document_id: source.id,
+      lines: lines.map((line) => ({
+        article_id: line.article_id,
+        packaging_id: line.packaging_id,
+        quantity: line.quantity,
+        unit_price: line.unit_price,
+        reference: line.reference,
+        lot_locked: line.reference_locked === 1,
+        note: line.note,
+      })),
+    });
   });
 }

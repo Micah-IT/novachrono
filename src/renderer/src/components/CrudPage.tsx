@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -68,6 +68,7 @@ interface CrudPageProps<T extends { id: number }, C> {
   fields: Field<T>[];
   /** Masque les boutons de création, modification et suppression. */
   canManage?: boolean;
+  renderRowActions?: (row: T) => ReactNode;
 }
 
 export function CrudPage<T extends { id: number }, C>({
@@ -76,6 +77,7 @@ export function CrudPage<T extends { id: number }, C>({
   resource,
   fields,
   canManage = true,
+  renderRowActions,
 }: CrudPageProps<T, C>) {
   const [rows, setRows] = useState<T[]>([]);
   const [options, setOptions] = useState<Record<string, Option[]>>({});
@@ -449,29 +451,32 @@ export function CrudPage<T extends { id: number }, C>({
                     );
                   })}
                   <td className="actions">
-                    {canManage && (
-                      <div className="row-actions">
-                        <button
-                          type="button"
-                          className="icon-action"
-                          title="Modifier"
-                          aria-label="Modifier"
-                          onClick={() => open(row)}
-                        >
-                          <Pencil size={16} />
-                        </button>
-                        <button
-                          type="button"
-                          className="icon-action danger"
-                          title="Supprimer"
-                          aria-label="Supprimer"
-                          disabled={busy}
-                          onClick={() => void remove(row)}
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                      </div>
-                    )}
+                    <div className="row-actions">
+                      {renderRowActions?.(row)}
+                      {canManage && (
+                        <>
+                          <button
+                            type="button"
+                            className="icon-action"
+                            title="Modifier"
+                            aria-label="Modifier"
+                            onClick={() => open(row)}
+                          >
+                            <Pencil size={16} />
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-action danger"
+                            title="Supprimer"
+                            aria-label="Supprimer"
+                            disabled={busy}
+                            onClick={() => void remove(row)}
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}

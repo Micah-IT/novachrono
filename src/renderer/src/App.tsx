@@ -9,7 +9,6 @@ import {
   articlePackagingFields,
   categoryFields,
   packagingFields,
-  partnerFields,
   stockLocationFields,
   unitFields,
 } from "./catalog/fields";
@@ -22,6 +21,7 @@ import DashboardPage from "./components/DashboardPage";
 import InventoryPage from "./components/InventoryPage";
 import LoginPage from "./components/LoginPage";
 import LotPricesPage from "./components/LotPricesPage";
+import PartnersPage from "./components/PartnersPage";
 import RolesPage from "./components/RolesPage";
 import StockPage from "./components/StockPage";
 import StockSituationPage from "./components/StockSituationPage";
@@ -267,16 +267,7 @@ export default function App() {
       );
     }
     if (current === "partners") {
-      return (
-        <CrudPage
-          key={current}
-          title="Tiers"
-          subtitle="Fournisseurs et clients"
-          resource={api.partners}
-          fields={partnerFields}
-          canManage={can("partners.manage")}
-        />
-      );
+      return <PartnersPage key={current} />;
     }
     if (current === "purchases") {
       return <TradePage key={current} kind="purchase" />;
