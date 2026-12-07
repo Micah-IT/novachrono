@@ -48,13 +48,7 @@ import {
   openCashDay,
 } from "./cash";
 import { getCompanySettings, updateCompanySettings } from "./company";
-import {
-  createExpense,
-  getExpense,
-  listExpenses,
-  removeExpense,
-  updateExpense,
-} from "./expenses";
+import { createExpense, getExpense, listExpenses, removeExpense, updateExpense } from "./expenses";
 import { currentActor } from "./auth";
 import type {
   Article,

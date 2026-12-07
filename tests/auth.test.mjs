@@ -67,7 +67,9 @@ test("premier démarrage : création du compte administrateur", () => {
 test("mot de passe stocké haché, connexion et déconnexion", () => {
   const db = createDb();
   setupAdminAccount(db);
-  const row = db.prepare("SELECT password_hash, password_salt FROM users WHERE username = 'admin'").get();
+  const row = db
+    .prepare("SELECT password_hash, password_salt FROM users WHERE username = 'admin'")
+    .get();
   assert.notEqual(row.password_hash, "secret123");
   assert.ok(row.password_salt.length > 0);
 
@@ -171,7 +173,10 @@ test("création et modification d'un rôle personnalisé", () => {
   assert.equal(updated.permissions.length, 3);
 
   removeRole(db, role.id);
-  assert.equal(listRoles(db).some((item) => item.id === role.id), false);
+  assert.equal(
+    listRoles(db).some((item) => item.id === role.id),
+    false,
+  );
   db.close();
 });
 

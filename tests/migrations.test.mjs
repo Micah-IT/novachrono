@@ -492,4 +492,3 @@ test("migration 12 : prix de vente ajoutÃ© aux conditionnements existants", ()
     assert.equal(row.unit_price, 0);
   });
 });
-

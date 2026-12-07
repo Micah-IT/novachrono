@@ -50,7 +50,13 @@ function getDocument(db: DatabaseSync, id: number): TradeDocument {
 }
 
 function nextReference(db: DatabaseSync, kind: TradeKind, isReturn: boolean): string {
-  const prefix = isReturn ? (kind === "purchase" ? "AVF" : "AVC") : kind === "purchase" ? "ACH" : "VTE";
+  const prefix = isReturn
+    ? kind === "purchase"
+      ? "AVF"
+      : "AVC"
+    : kind === "purchase"
+      ? "ACH"
+      : "VTE";
   const year = new Date().getFullYear();
   const base = `${prefix}-${year}-`;
   const row = db
@@ -356,8 +362,13 @@ export function getTradeDocument(
   return { document, lines };
 }
 
-function normalizePaymentMethod(value: unknown): "cash" | "mobile_money" | "bank_transfer" | "check" | "other" {
-  return value === "mobile_money" || value === "bank_transfer" || value === "check" || value === "other"
+function normalizePaymentMethod(
+  value: unknown,
+): "cash" | "mobile_money" | "bank_transfer" | "check" | "other" {
+  return value === "mobile_money" ||
+    value === "bank_transfer" ||
+    value === "check" ||
+    value === "other"
     ? value
     : "cash";
 }
@@ -425,7 +436,13 @@ export function createTradeDocument(
       requireOpenCashDayForDate(db, paidAt);
       db.prepare(
         "INSERT INTO trade_payments (document_id, amount, paid_at, note, method) VALUES (?, ?, ?, ?, ?)",
-      ).run(id, amount, paidAt, input.payment.note?.trim() || null, normalizePaymentMethod(input.payment.method));
+      ).run(
+        id,
+        amount,
+        paidAt,
+        input.payment.note?.trim() || null,
+        normalizePaymentMethod(input.payment.method),
+      );
       refreshDocumentPayment(db, id);
     }
     return getDocument(db, id);
@@ -456,7 +473,8 @@ export function updateTradeDocument(
     if (input.lines) {
       let lines = normalizeLines(db, input.lines, doc.kind);
       const isReturn = (doc as TradeDocument & { is_return?: number }).is_return === 1;
-      const issuesStock = (doc.kind === "sale" && !isReturn) || (doc.kind === "purchase" && isReturn);
+      const issuesStock =
+        (doc.kind === "sale" && !isReturn) || (doc.kind === "purchase" && isReturn);
       if (issuesStock) {
         lines = expandSaleLines(db, locationId, lines);
       }

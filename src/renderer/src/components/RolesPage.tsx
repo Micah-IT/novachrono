@@ -1,11 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Lock, Pencil, Plus, Trash2, Users } from "lucide-react";
 import type { Role } from "@shared/types";
-import {
-  PERMISSION_GROUPS,
-  normalizePermissions,
-  type Permission,
-} from "@shared/permissions";
+import { PERMISSION_GROUPS, normalizePermissions, type Permission } from "@shared/permissions";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { errorMessage } from "../errors";
@@ -49,7 +45,10 @@ export default function RolesPage() {
   }, []);
 
   const sorted = useMemo(
-    () => [...roles].sort((a, b) => Number(b.is_system) - Number(a.is_system) || a.name.localeCompare(b.name, "fr")),
+    () =>
+      [...roles].sort(
+        (a, b) => Number(b.is_system) - Number(a.is_system) || a.name.localeCompare(b.name, "fr"),
+      ),
     [roles],
   );
 
@@ -294,7 +293,9 @@ export default function RolesPage() {
                                 type="checkbox"
                                 checked={checked}
                                 disabled={impliedByManage}
-                                title={impliedByManage ? "Inclus par la permission Gérer" : undefined}
+                                title={
+                                  impliedByManage ? "Inclus par la permission Gérer" : undefined
+                                }
                                 onChange={() => toggle(option.key)}
                               />
                               <span>{option.label}</span>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, LogOut, ShieldCheck } from "lucide-react";
+import { ChevronDown, LogOut, Menu, ShieldCheck, X } from "lucide-react";
 import type { Permission } from "@shared/permissions";
 import { api } from "./api";
 import { useAuth } from "./auth";
@@ -124,19 +124,13 @@ const navGroups: NavGroup[] = [
 
 const ALL_ITEMS = navGroups.flatMap((group) => group.items);
 
-function findGroup(key: PageKey): string {
-  return navGroups.find((group) => group.items.some((item) => item.key === key))?.label ??
-    navGroups[0].label;
-}
-
 export default function App() {
   const { user, ready, needsSetup, can, logout } = useAuth();
   const [current, setCurrent] = useState<PageKey>("dashboard");
   const navRef = useRef<HTMLElement | null>(null);
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
-    const active = findGroup("dashboard");
-    return Object.fromEntries(navGroups.map((group) => [group.label, group.label === active]));
-  });
+  const headerRef = useRef<HTMLElement | null>(null);
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const visibleGroups = useMemo(
     () =>
@@ -165,22 +159,40 @@ export default function App() {
 
   useEffect(() => {
     function onPointerDown(event: PointerEvent) {
-      if (window.innerWidth > 1000) return;
-      if (!navRef.current?.contains(event.target as Node)) {
+      const target = event.target as Node;
+      if (!navRef.current?.contains(target)) {
         setOpenGroups({});
+      }
+      if (!headerRef.current?.contains(target)) {
+        setMenuOpen(false);
+      }
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setOpenGroups({});
+        setMenuOpen(false);
       }
     }
     document.addEventListener("pointerdown", onPointerDown);
-    return () => document.removeEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
   }, []);
 
   function toggleGroup(label: string) {
-    setOpenGroups((groups) => ({ ...groups, [label]: !groups[label] }));
+    setOpenGroups((groups) => (groups[label] ? {} : { [label]: true }));
+  }
+
+  function toggleMenu() {
+    setMenuOpen((open) => !open);
+    setOpenGroups({});
   }
 
   function navigate(key: PageKey) {
-    const group = findGroup(key);
-    setOpenGroups(window.innerWidth <= 1000 ? {} : { [group]: true });
+    setOpenGroups({});
+    setMenuOpen(false);
     setCurrent(key);
   }
 
@@ -363,80 +375,95 @@ export default function App() {
 
   const currentItem =
     visibleItems.find((item) => item.key === current) ?? visibleItems[0] ?? ALL_ITEMS[0];
-  const currentGroup =
-    visibleGroups.find((group) => group.items.some((item) => item.key === currentItem.key)) ??
-    visibleGroups[0];
 
   return (
     <div className="app-shell">
-      <aside className="sidebar">
-        <div className="brand">
-          <strong>NovaChrono</strong>
-          <span>Catalogue & stock</span>
-        </div>
-        <nav ref={navRef}>
-          {visibleGroups.map((group) => {
-            const open = openGroups[group.label] ?? false;
-            const active = group.items.some((item) => item.key === currentItem.key);
-            return (
-              <div key={group.label} className={active ? "nav-group active" : "nav-group"}>
-                <button
-                  type="button"
-                  className="nav-group-toggle"
-                  aria-expanded={open}
-                  onClick={() => toggleGroup(group.label)}
+      <header className="app-header" ref={headerRef}>
+        <div className="app-header-main">
+          <div className="brand">
+            <strong>NovaChrono</strong>
+            <span>Catalogue & stock</span>
+          </div>
+
+          <nav
+            ref={navRef}
+            className={menuOpen ? "main-nav open" : "main-nav"}
+            aria-label="Navigation principale"
+          >
+            {visibleGroups.map((group) => {
+              const open = openGroups[group.label] ?? false;
+              const active = group.items.some((item) => item.key === currentItem.key);
+              return (
+                <div
+                  key={group.label}
+                  className={["nav-group", active ? "active" : "", open ? "open" : ""]
+                    .filter(Boolean)
+                    .join(" ")}
                 >
-                  <span>{group.label}</span>
-                  <ChevronDown size={14} className={open ? "chevron open" : "chevron"} />
-                </button>
-                {open && (
-                  <div className="nav-group-items">
-                    {group.items.map((item) => (
-                      <button
-                        key={item.key}
-                        type="button"
-                        className={item.key === currentItem.key ? "nav-item active" : "nav-item"}
-                        onClick={() => navigate(item.key)}
-                      >
-                        {item.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </nav>
-        <div className="sidebar-footer">Electron + SQLite</div>
-      </aside>
+                  <button
+                    type="button"
+                    className="nav-group-toggle"
+                    aria-expanded={open}
+                    aria-haspopup="true"
+                    onClick={() => toggleGroup(group.label)}
+                  >
+                    <span>{group.label}</span>
+                    <ChevronDown size={14} className={open ? "chevron open" : "chevron"} />
+                  </button>
+                  {open && (
+                    <div className="nav-group-items" role="menu">
+                      {group.items.map((item) => (
+                        <button
+                          key={item.key}
+                          type="button"
+                          role="menuitem"
+                          className={item.key === currentItem.key ? "nav-item active" : "nav-item"}
+                          aria-current={item.key === currentItem.key ? "page" : undefined}
+                          onClick={() => navigate(item.key)}
+                        >
+                          {item.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </nav>
+
+          <div className="header-actions">
+            <div className="user-chip" title={user.full_name}>
+              <span className="user-avatar">{user.full_name.slice(0, 1).toUpperCase()}</span>
+              <span className="user-meta">
+                <strong>{user.full_name}</strong>
+                <span>
+                  <ShieldCheck size={12} /> {user.role_name}
+                </span>
+              </span>
+            </div>
+            <button
+              type="button"
+              className="secondary with-icon"
+              title="Se déconnecter"
+              onClick={() => void logout()}
+            >
+              <LogOut size={15} />
+              <span className="logout-label">Déconnexion</span>
+            </button>
+            <button
+              type="button"
+              className="menu-toggle"
+              aria-label={menuOpen ? "Fermer le menu" : "Ouvrir le menu"}
+              aria-expanded={menuOpen}
+              onClick={toggleMenu}
+            >
+              {menuOpen ? <X size={20} /> : <Menu size={20} />}
+            </button>
+          </div>
+        </div>
+      </header>
 
       <main className="main">
-        <header className="topbar">
-          <div className="topbar-title">
-            <strong>NovaChrono</strong>
-            <span>
-              {currentGroup?.label ?? ""} · {currentItem.label}
-            </span>
-          </div>
-          <div className="page-spacer" />
-          <div className="user-chip" title={user.full_name}>
-            <span className="user-avatar">{user.full_name.slice(0, 1).toUpperCase()}</span>
-            <span className="user-meta">
-              <strong>{user.full_name}</strong>
-              <span>
-                <ShieldCheck size={12} /> {user.role_name}
-              </span>
-            </span>
-          </div>
-          <button
-            type="button"
-            className="secondary with-icon"
-            title="Se déconnecter"
-            onClick={() => void logout()}
-          >
-            <LogOut size={15} /> Déconnexion
-          </button>
-        </header>
         <div className="content">{renderPage()}</div>
       </main>
     </div>

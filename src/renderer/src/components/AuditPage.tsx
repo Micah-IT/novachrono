@@ -141,7 +141,14 @@ export default function AuditPage() {
             downloadCsv(
               `journal-audit-${new Date().toISOString().slice(0, 10)}.csv`,
               ["Date", "Action", "Entité", "ID", "Résumé", "Acteur"],
-              filtered.map((e) => [formatTimestamp(e.occurred_at), ACTION_LABELS[e.action] ?? e.action, ENTITY_LABELS[e.entity] ?? e.entity, e.entity_id ?? "", e.summary, e.actor]),
+              filtered.map((e) => [
+                formatTimestamp(e.occurred_at),
+                ACTION_LABELS[e.action] ?? e.action,
+                ENTITY_LABELS[e.entity] ?? e.entity,
+                e.entity_id ?? "",
+                e.summary,
+                e.actor,
+              ]),
             )
           }
         >

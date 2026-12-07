@@ -43,15 +43,35 @@ interface SyncResource<T, C> {
 }
 
 const CRUD_RESOURCES: Array<[string, SyncResource<{ id: number }, unknown>, Permission]> = [
-  ["categories", repository.categories as SyncResource<{ id: number }, unknown>, "references.manage"],
+  [
+    "categories",
+    repository.categories as SyncResource<{ id: number }, unknown>,
+    "references.manage",
+  ],
   ["units", repository.units as SyncResource<{ id: number }, unknown>, "references.manage"],
   ["packaging", repository.packaging as SyncResource<{ id: number }, unknown>, "references.manage"],
   ["articles", repository.articles as SyncResource<{ id: number }, unknown>, "catalog.manage"],
-  ["articleConsumptions", repository.articleConsumptions as SyncResource<{ id: number }, unknown>, "catalog.manage"],
-  ["articlePackaging", repository.articlePackaging as SyncResource<{ id: number }, unknown>, "catalog.manage"],
-  ["stockLocations", repository.stockLocations as SyncResource<{ id: number }, unknown>, "references.manage"],
+  [
+    "articleConsumptions",
+    repository.articleConsumptions as SyncResource<{ id: number }, unknown>,
+    "catalog.manage",
+  ],
+  [
+    "articlePackaging",
+    repository.articlePackaging as SyncResource<{ id: number }, unknown>,
+    "catalog.manage",
+  ],
+  [
+    "stockLocations",
+    repository.stockLocations as SyncResource<{ id: number }, unknown>,
+    "references.manage",
+  ],
   ["partners", repository.partners as SyncResource<{ id: number }, unknown>, "partners.manage"],
-  ["expenseCategories", repository.expenseCategories as SyncResource<{ id: number }, unknown>, "expenses.manage"],
+  [
+    "expenseCategories",
+    repository.expenseCategories as SyncResource<{ id: number }, unknown>,
+    "expenses.manage",
+  ],
   ["expenses", repository.expenses as SyncResource<{ id: number }, unknown>, "expenses.manage"],
 ];
 
@@ -93,9 +113,13 @@ function bind<T extends { id: number }, C>(
   handle(`${name}:create`, (_event, data) => resource.create(data as C), {
     permission: managePermission,
   });
-  handle(`${name}:update`, (_event, id, data) => resource.update(id as number, data as Partial<C>), {
-    permission: managePermission,
-  });
+  handle(
+    `${name}:update`,
+    (_event, id, data) => resource.update(id as number, data as Partial<C>),
+    {
+      permission: managePermission,
+    },
+  );
   handle(`${name}:remove`, (_event, id) => resource.remove(id as number), {
     permission: managePermission,
   });
@@ -106,8 +130,7 @@ type TradeKind = "purchase" | "sale";
 /** Lit le type réel du document pour exiger la bonne permission. */
 function tradeKindOf(id: unknown): TradeKind {
   const row = getDb().prepare("SELECT kind FROM trade_documents WHERE id = ?").get(Number(id)) as
-    | { kind: TradeKind }
-    | undefined;
+    { kind: TradeKind } | undefined;
   if (!row) throw domainError("NOT_FOUND", "Document commercial introuvable.");
   return row.kind;
 }
@@ -130,9 +153,13 @@ export function registerIpc(): void {
   handle("auth:status", () => getAuthStatus(getDb()), { public: true });
   handle("auth:setup", (_event, data) => setupAdmin(getDb(), data as never), { public: true });
   handle("auth:login", (_event, data) => loginAuth(getDb(), data as never), { public: true });
-  handle("auth:logout", () => {
-    logoutAuth();
-  }, { public: true });
+  handle(
+    "auth:logout",
+    () => {
+      logoutAuth();
+    },
+    { public: true },
+  );
   handle("auth:me", () => currentUser(), { public: true });
 
   // --- Utilisateurs et rôles -------------------------------------------
@@ -194,10 +221,13 @@ export function registerIpc(): void {
   handle("stock:runService", (_event, data) => repository.stock.runService(data as never), {
     permission: "stock.manage",
   });
-  handle("stock:updateMovement", (_event, id, data) =>
-    repository.stock.updateMovement(id as number, data as never), {
-    permission: "stock.manage",
-  });
+  handle(
+    "stock:updateMovement",
+    (_event, id, data) => repository.stock.updateMovement(id as number, data as never),
+    {
+      permission: "stock.manage",
+    },
+  );
   handle("stock:removeMovement", (_event, id) => repository.stock.removeMovement(id as number), {
     permission: "stock.manage",
   });
@@ -221,10 +251,14 @@ export function registerIpc(): void {
   handle("inventory:start", (_event, id) => repository.inventory.start(id as number), {
     permission: "inventory.manage",
   });
-  handle("inventory:updateLines", (_event, sessionId, lines) =>
-    repository.inventory.updateLines(sessionId as number, lines as never), {
-    permission: "inventory.manage",
-  });
+  handle(
+    "inventory:updateLines",
+    (_event, sessionId, lines) =>
+      repository.inventory.updateLines(sessionId as number, lines as never),
+    {
+      permission: "inventory.manage",
+    },
+  );
   handle("inventory:validate", (_event, id) => repository.inventory.validate(id as number), {
     permission: "inventory.manage",
   });

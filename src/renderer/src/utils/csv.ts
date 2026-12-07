@@ -1,4 +1,8 @@
-﻿export function downloadCsv(filename: string, headers: string[], rows: (string | number | null | undefined)[][]): void {
+﻿export function downloadCsv(
+  filename: string,
+  headers: string[],
+  rows: (string | number | null | undefined)[][],
+): void {
   const esc = (v: unknown) => {
     const s = v === null || v === undefined ? "" : String(v);
     return /[;"\n,]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;

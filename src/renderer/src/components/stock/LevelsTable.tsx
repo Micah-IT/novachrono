@@ -41,7 +41,13 @@ export function LevelsTable({ rows, search, loading }: LevelsTableProps) {
               return (
                 <tr
                   key={`${row.article_id}-${row.location_id}`}
-                  className={status.className === "out" ? "row-out" : status.className === "low" ? "row-low" : undefined}
+                  className={
+                    status.className === "out"
+                      ? "row-out"
+                      : status.className === "low"
+                        ? "row-low"
+                        : undefined
+                  }
                 >
                   <td title={row.article_name}>
                     <span className="cell-strong">{row.article_name}</span>

@@ -56,12 +56,12 @@ d'audit, Sauvegardes, Utilisateurs et Rôles.
 
 Rôles fournis au démarrage :
 
-| Rôle | Accès |
-| --- | --- |
-| Administrateur | Toutes les permissions (rôle système protégé) |
-| Gestionnaire | Tout sauf Utilisateurs, Rôles et Sauvegardes |
-| Caissier | Ventes, Caisse, Dépenses, Tiers et consultation |
-| Magasinier | Stock, Inventaire, Achats et consultation |
+| Rôle           | Accès                                           |
+| -------------- | ----------------------------------------------- |
+| Administrateur | Toutes les permissions (rôle système protégé)   |
+| Gestionnaire   | Tout sauf Utilisateurs, Rôles et Sauvegardes    |
+| Caissier       | Ventes, Caisse, Dépenses, Tiers et consultation |
+| Magasinier     | Stock, Inventaire, Achats et consultation       |
 
 Garde-fous : un utilisateur ne peut ni désactiver ni supprimer son propre compte,
 et il doit toujours rester au moins un compte actif capable de gérer les

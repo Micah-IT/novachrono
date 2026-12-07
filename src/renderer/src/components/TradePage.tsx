@@ -49,7 +49,10 @@ const STATUS: Record<string, string> = {
   cancelled: "Annulé",
 };
 const PAYMENT: Record<string, string> = { unpaid: "Non payé", partial: "Partiel", paid: "Payé" };
-const PAYMENT_METHODS: Array<{ value: "cash" | "mobile_money" | "bank_transfer" | "check" | "other"; label: string }> = [
+const PAYMENT_METHODS: Array<{
+  value: "cash" | "mobile_money" | "bank_transfer" | "check" | "other";
+  label: string;
+}> = [
   { value: "cash", label: "Espèces" },
   { value: "mobile_money", label: "Mobile money" },
   { value: "bank_transfer", label: "Virement" },
@@ -138,12 +141,16 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
   const [paymentAmount, setPaymentAmount] = useState("");
   const [paymentDate, setPaymentDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [paymentNote, setPaymentNote] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState<"cash" | "mobile_money" | "bank_transfer" | "check" | "other">("cash");
+  const [paymentMethod, setPaymentMethod] = useState<
+    "cash" | "mobile_money" | "bank_transfer" | "check" | "other"
+  >("cash");
   const [payNow, setPayNow] = useState(false);
   const [payNowAmount, setPayNowAmount] = useState("");
   const [payNowDate, setPayNowDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [payNowNote, setPayNowNote] = useState("");
-  const [payNowMethod, setPayNowMethod] = useState<"cash" | "mobile_money" | "bank_transfer" | "check" | "other">("cash");
+  const [payNowMethod, setPayNowMethod] = useState<
+    "cash" | "mobile_money" | "bank_transfer" | "check" | "other"
+  >("cash");
   const [pdfData, setPdfData] = useState<{
     document: TradeDocumentView;
     lines: TradeLineView[];
@@ -535,7 +542,14 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
         };
       });
       let payment:
-        { amount: number; full?: boolean; paid_at?: string; note?: string | null; method?: "cash" | "mobile_money" | "bank_transfer" | "check" | "other" } | undefined;
+        | {
+            amount: number;
+            full?: boolean;
+            paid_at?: string;
+            note?: string | null;
+            method?: "cash" | "mobile_money" | "bank_transfer" | "check" | "other";
+          }
+        | undefined;
       if (!isPurchase && !editing && payNow) {
         const raw = payNowAmount.trim();
         const total = payloadLines.reduce((sum, line) => sum + line.quantity * line.unit_price, 0);
@@ -629,7 +643,8 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
   }
 
   async function createReturn(id: number) {
-    if (!window.confirm("Créer un avoir/retour en brouillon à partir de ce document validé ?")) return;
+    if (!window.confirm("Créer un avoir/retour en brouillon à partir de ce document validé ?"))
+      return;
     setBusy(true);
     setError("");
     try {
@@ -807,11 +822,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
           <span className="summary-value">{docStats.validated}</span>
           <span className="summary-detail">Stock déjà mis à jour</span>
         </div>
-        <div
-          className={`summary-item ${
-            docStats.outstanding > 0 ? "tone-warn" : "tone-success"
-          }`}
-        >
+        <div className={`summary-item ${docStats.outstanding > 0 ? "tone-warn" : "tone-success"}`}>
           <span className="summary-label">
             {isPurchase ? "Reste à payer" : "Reste à encaisser"}
           </span>
@@ -879,7 +890,11 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                     >
                       {doc.reference}
                     </button>
-                    {doc.is_return === 1 && <span className="stock-badge out" style={{ marginLeft: 6 }}>Avoir</span>}
+                    {doc.is_return === 1 && (
+                      <span className="stock-badge out" style={{ marginLeft: 6 }}>
+                        Avoir
+                      </span>
+                    )}
                   </td>
                   <td>{fmtDate(doc.date)}</td>
                   <td title={doc.partner_name}>
@@ -904,12 +919,11 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                       >
                         {PAYMENT[doc.payment_status] ?? doc.payment_status}
                       </span>
-                      {doc.status !== "cancelled" &&
-                        doc.total_amount - doc.paid_amount > 0.005 && (
-                          <small className="money-warn">
-                            Reste {fmtMoney(doc.total_amount - doc.paid_amount)}
-                          </small>
-                        )}
+                      {doc.status !== "cancelled" && doc.total_amount - doc.paid_amount > 0.005 && (
+                        <small className="money-warn">
+                          Reste {fmtMoney(doc.total_amount - doc.paid_amount)}
+                        </small>
+                      )}
                     </div>
                   </td>
                   <td className="actions">
@@ -1153,9 +1167,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                       </td>
                       <td>{line.packaging_name ?? line.unit_name ?? "Unité de base"}</td>
                       <td>
-                        {line.reference ? (
-                          <span className="lot-ref">{line.reference}</span>
-                        ) : null}
+                        {line.reference ? <span className="lot-ref">{line.reference}</span> : null}
                       </td>
                       <td className="num">{fmtQty(line.quantity)}</td>
                       <td className="num">{fmtMoney(line.unit_price)}</td>
@@ -1511,9 +1523,14 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                       </label>
                       <label>
                         <span>Mode</span>
-                        <select value={payNowMethod} onChange={(e) => setPayNowMethod(e.target.value as any)}>
+                        <select
+                          value={payNowMethod}
+                          onChange={(e) => setPayNowMethod(e.target.value as any)}
+                        >
                           {PAYMENT_METHODS.map((m) => (
-                            <option key={m.value} value={m.value}>{m.label}</option>
+                            <option key={m.value} value={m.value}>
+                              {m.label}
+                            </option>
                           ))}
                         </select>
                       </label>
@@ -1691,9 +1708,14 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                     </label>
                     <label>
                       <span>Mode</span>
-                      <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value as any)}>
+                      <select
+                        value={paymentMethod}
+                        onChange={(e) => setPaymentMethod(e.target.value as any)}
+                      >
                         {PAYMENT_METHODS.map((m) => (
-                          <option key={m.value} value={m.value}>{m.label}</option>
+                          <option key={m.value} value={m.value}>
+                            {m.label}
+                          </option>
                         ))}
                       </select>
                     </label>

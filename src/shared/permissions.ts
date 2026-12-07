@@ -180,10 +180,10 @@ export const ALL_PERMISSIONS: Permission[] = PERMISSION_GROUPS.flatMap((group) =
 const PERMISSION_SET = new Set<string>(ALL_PERMISSIONS);
 const PERMISSION_LABELS = new Map<Permission, string>(
   PERMISSION_GROUPS.flatMap((group) =>
-    group.options.map((option) => [
-      option.key,
-      `${group.label} — ${option.label.toLowerCase()}`,
-    ] as [Permission, string]),
+    group.options.map(
+      (option) =>
+        [option.key, `${group.label} — ${option.label.toLowerCase()}`] as [Permission, string],
+    ),
   ),
 );
 

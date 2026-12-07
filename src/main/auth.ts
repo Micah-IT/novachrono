@@ -193,8 +193,7 @@ function findRoleRow(db: DatabaseSync, id: number): RoleRow | undefined {
 
 function rolePermissions(db: DatabaseSync, roleId: number): Permission[] {
   const row = db.prepare("SELECT permissions FROM roles WHERE id = ?").get(roleId) as
-    | { permissions: string }
-    | undefined;
+    { permissions: string } | undefined;
   return row ? parsePermissions(row.permissions) : [];
 }
 
@@ -336,9 +335,8 @@ export function setupAdmin(db: DatabaseSync, input: SetupAdminInput): AuthUser {
   const username = assertUsername(input.username);
   const fullName = assertFullName(input.full_name);
   const password = assertPassword(input.password);
-  const role = db
-    .prepare("SELECT id FROM roles WHERE name = ?")
-    .get(ADMIN_ROLE_NAME) as { id: number } | undefined;
+  const role = db.prepare("SELECT id FROM roles WHERE name = ?").get(ADMIN_ROLE_NAME) as
+    { id: number } | undefined;
   if (!role) {
     throw domainError("INTERNAL", "Le rôle Administrateur est introuvable.");
   }
@@ -354,22 +352,21 @@ export function setupAdmin(db: DatabaseSync, input: SetupAdminInput): AuthUser {
   const row = findUserRow(db, Number(info.lastInsertRowid));
   if (!row) throw domainError("INTERNAL", "L'utilisateur n'a pas pu être créé.");
   sessionUser = mapAuthUser(row);
-  audit(
-    db,
+  audit(db, username, "setup", "user", row.id, `Création du compte administrateur ${username}`, {
     username,
-    "setup",
-    "user",
-    row.id,
-    `Création du compte administrateur ${username}`,
-    { username, role: ADMIN_ROLE_NAME },
-  );
+    role: ADMIN_ROLE_NAME,
+  });
   return sessionUser;
 }
 
 export function login(db: DatabaseSync, input: LoginInput): AuthUser {
   ensureAuthSeed(db);
   const row = findUserByUsername(db, input.username);
-  if (!row || !row.active || !verifyPassword(String(input.password ?? ""), row.password_hash, row.password_salt)) {
+  if (
+    !row ||
+    !row.active ||
+    !verifyPassword(String(input.password ?? ""), row.password_hash, row.password_salt)
+  ) {
     throw domainError("AUTH", "Identifiant ou mot de passe incorrect.");
   }
   db.prepare("UPDATE users SET last_login_at = datetime('now') WHERE id = ?").run(row.id);
@@ -412,15 +409,11 @@ export function createUser(db: DatabaseSync, input: CreateUserInput): User {
       .run(username, fullName, hash, salt, input.role_id, input.active === 0 ? 0 : 1);
     const row = findUserRow(db, Number(info.lastInsertRowid));
     if (!row) throw domainError("INTERNAL", "L'utilisateur n'a pas pu être créé.");
-    audit(
-      db,
-      actor,
-      "create",
-      "user",
-      row.id,
-      `Création de l'utilisateur ${username}`,
-      { username, role_id: input.role_id, active: row.active },
-    );
+    audit(db, actor, "create", "user", row.id, `Création de l'utilisateur ${username}`, {
+      username,
+      role_id: input.role_id,
+      active: row.active,
+    });
     return mapUser(row);
   });
 }
@@ -433,7 +426,8 @@ export function updateUser(db: DatabaseSync, id: number, input: UpdateUserInput)
 
     const username =
       input.username !== undefined ? assertUsername(input.username) : before.username;
-    const fullName = input.full_name !== undefined ? assertFullName(input.full_name) : before.full_name;
+    const fullName =
+      input.full_name !== undefined ? assertFullName(input.full_name) : before.full_name;
     const roleId = input.role_id !== undefined ? input.role_id : before.role_id;
     if (!findRoleRow(db, roleId)) {
       throw domainError("VALIDATION", "Le rôle sélectionné est introuvable.");
@@ -545,15 +539,10 @@ export function createRole(db: DatabaseSync, input: RoleInput): Role {
       .run(name, normalizeText(input.description) || null, JSON.stringify(permissions));
     const row = findRoleRow(db, Number(info.lastInsertRowid));
     if (!row) throw domainError("INTERNAL", "Le rôle n'a pas pu être créé.");
-    audit(
-      db,
-      actor.username,
-      "create",
-      "role",
-      row.id,
-      `Création du rôle ${name}`,
-      { name, permissions },
-    );
+    audit(db, actor.username, "create", "role", row.id, `Création du rôle ${name}`, {
+      name,
+      permissions,
+    });
     return mapRole(row);
   });
 }
@@ -569,14 +558,11 @@ export function updateRole(db: DatabaseSync, id: number, input: RoleInput): Role
     const name = isAdmin ? ADMIN_ROLE_NAME : normalizeText(input.name);
     if (!name) throw domainError("VALIDATION", "Le nom du rôle est obligatoire.");
     const duplicate = db.prepare("SELECT id FROM roles WHERE name = ? COLLATE NOCASE").get(name) as
-      | { id: number }
-      | undefined;
+      { id: number } | undefined;
     if (duplicate && duplicate.id !== id) {
       throw domainError("CONFLICT", "Un rôle porte déjà ce nom.");
     }
-    const permissions = isAdmin
-      ? [...ALL_PERMISSIONS]
-      : normalizePermissions(input.permissions);
+    const permissions = isAdmin ? [...ALL_PERMISSIONS] : normalizePermissions(input.permissions);
 
     // Empêche de retirer la dernière permission de gestion des comptes.
     const touchesManagers =

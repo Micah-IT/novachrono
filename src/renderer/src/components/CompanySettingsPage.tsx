@@ -220,7 +220,9 @@ export default function CompanySettingsPage() {
                 <Save size={14} /> {busy ? "Enregistrement..." : "Enregistrer"}
               </button>
             ) : (
-              <span className="form-hint">Consultation seule : votre rôle ne permet pas de modifier ces informations.</span>
+              <span className="form-hint">
+                Consultation seule : votre rôle ne permet pas de modifier ces informations.
+              </span>
             )}
           </footer>
         </form>

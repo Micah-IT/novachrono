@@ -90,7 +90,10 @@ const api: Api = {
   stockLocations: crud<StockLocation, NewStockLocation>("stockLocations"),
   partners: {
     ...crud<Partner, NewPartner>("partners"),
-    statement: (id: number) => ipcRenderer.invoke("partners:statement", id) as Promise<import("@shared/types").PartnerStatement>,
+    statement: (id: number) =>
+      ipcRenderer.invoke("partners:statement", id) as Promise<
+        import("@shared/types").PartnerStatement
+      >,
   },
   expenseCategories: crud<ExpenseCategory, NewExpenseCategory>("expenseCategories"),
   expenses: crud<ExpenseView, CreateExpenseInput>("expenses"),

@@ -202,7 +202,7 @@ export default function CashPage() {
   }, [closingCounted, detail]);
 
   return (
-    <div className="stock-page">
+    <div className="stock-page cash-page">
       <div className="page-header">
         <div className="page-heading">
           <h1>Caisse / Journée</h1>
@@ -320,99 +320,101 @@ export default function CashPage() {
           <div className="dashboard-panels">
             {canManage && (
               <>
-            <section className="card dashboard-panel">
-              <div className="dashboard-panel-head">
-                <h2>Mouvement manuel</h2>
-              </div>
-              <form className="cash-form" onSubmit={handleAddMovement}>
-                <label className="form-field">
-                  <span>Type</span>
-                  <select
-                    value={moveKind}
-                    onChange={(e) => setMoveKind(e.target.value as CashMovementKind)}
-                  >
-                    <option value="in">Entrée</option>
-                    <option value="out">Sortie</option>
-                  </select>
-                </label>
-                <label className="form-field">
-                  <span>Montant</span>
-                  <input
-                    type="number"
-                    min="0.01"
-                    step="0.01"
-                    value={moveAmount}
-                    onChange={(e) => setMoveAmount(e.target.value)}
-                    required
-                  />
-                </label>
-                <label className="form-field cash-form-wide">
-                  <span>Motif</span>
-                  <input
-                    value={moveReason}
-                    onChange={(e) => setMoveReason(e.target.value)}
-                    required
-                    placeholder="Ex: Appoint, retrait, dépense..."
-                  />
-                </label>
-                <label className="form-field cash-form-wide">
-                  <span>Note</span>
-                  <input
-                    value={moveNote}
-                    onChange={(e) => setMoveNote(e.target.value)}
-                    placeholder="Optionnel"
-                  />
-                </label>
-                <div className="cash-form-actions">
-                  <button type="submit" className="secondary" disabled={busy}>
-                    <Plus size={14} /> Ajouter
-                  </button>
-                </div>
-              </form>
-            </section>
+                <section className="card dashboard-panel">
+                  <div className="dashboard-panel-head">
+                    <h2>Mouvement manuel</h2>
+                  </div>
+                  <form className="cash-form" onSubmit={handleAddMovement}>
+                    <label className="form-field">
+                      <span>Type</span>
+                      <select
+                        value={moveKind}
+                        onChange={(e) => setMoveKind(e.target.value as CashMovementKind)}
+                      >
+                        <option value="in">Entrée</option>
+                        <option value="out">Sortie</option>
+                      </select>
+                    </label>
+                    <label className="form-field">
+                      <span>Montant</span>
+                      <input
+                        type="number"
+                        min="0.01"
+                        step="0.01"
+                        value={moveAmount}
+                        onChange={(e) => setMoveAmount(e.target.value)}
+                        required
+                      />
+                    </label>
+                    <label className="form-field cash-form-wide">
+                      <span>Motif</span>
+                      <input
+                        value={moveReason}
+                        onChange={(e) => setMoveReason(e.target.value)}
+                        required
+                        placeholder="Ex: Appoint, retrait, dépense..."
+                      />
+                    </label>
+                    <label className="form-field cash-form-wide">
+                      <span>Note</span>
+                      <input
+                        value={moveNote}
+                        onChange={(e) => setMoveNote(e.target.value)}
+                        placeholder="Optionnel"
+                      />
+                    </label>
+                    <div className="cash-form-actions">
+                      <button type="submit" className="secondary" disabled={busy}>
+                        <Plus size={14} /> Ajouter
+                      </button>
+                    </div>
+                  </form>
+                </section>
 
-            <section className="card dashboard-panel">
-              <div className="dashboard-panel-head">
-                <h2>Clôturer la journée</h2>
-                <span className="badge">
-                  <Lock size={14} />
-                </span>
-              </div>
-              <form className="cash-form" onSubmit={handleClose}>
-                <label className="form-field">
-                  <span>Montant compté</span>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={closingCounted}
-                    onChange={(e) => setClosingCounted(e.target.value)}
-                    required
-                  />
-                </label>
-                <label className="form-field">
-                  <span>Écart</span>
-                  <input
-                    readOnly
-                    value={closePreview === null ? "—" : formatMoney(closePreview)}
-                    className={closePreview !== null && closePreview !== 0 ? "input-warning" : ""}
-                  />
-                </label>
-                <label className="form-field cash-form-wide">
-                  <span>Note de clôture</span>
-                  <input
-                    value={closingNote}
-                    onChange={(e) => setClosingNote(e.target.value)}
-                    placeholder="Optionnel"
-                  />
-                </label>
-                <div className="cash-form-actions">
-                  <button type="submit" className="primary" disabled={busy}>
-                    <Lock size={14} /> Clôturer
-                  </button>
-                </div>
-              </form>
-            </section>
+                <section className="card dashboard-panel">
+                  <div className="dashboard-panel-head">
+                    <h2>Clôturer la journée</h2>
+                    <span className="badge">
+                      <Lock size={14} />
+                    </span>
+                  </div>
+                  <form className="cash-form" onSubmit={handleClose}>
+                    <label className="form-field">
+                      <span>Montant compté</span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={closingCounted}
+                        onChange={(e) => setClosingCounted(e.target.value)}
+                        required
+                      />
+                    </label>
+                    <label className="form-field">
+                      <span>Écart</span>
+                      <input
+                        readOnly
+                        value={closePreview === null ? "—" : formatMoney(closePreview)}
+                        className={
+                          closePreview !== null && closePreview !== 0 ? "input-warning" : ""
+                        }
+                      />
+                    </label>
+                    <label className="form-field cash-form-wide">
+                      <span>Note de clôture</span>
+                      <input
+                        value={closingNote}
+                        onChange={(e) => setClosingNote(e.target.value)}
+                        placeholder="Optionnel"
+                      />
+                    </label>
+                    <div className="cash-form-actions">
+                      <button type="submit" className="primary" disabled={busy}>
+                        <Lock size={14} /> Clôturer
+                      </button>
+                    </div>
+                  </form>
+                </section>
               </>
             )}
           </div>
@@ -438,11 +440,7 @@ export default function CashPage() {
                     <tr key={movement.id}>
                       <td>{formatDateTime(movement.occurred_at)}</td>
                       <td>
-                        <span
-                          className={`stock-badge ${
-                            movement.kind === "in" ? "ok" : "out"
-                          }`}
-                        >
+                        <span className={`stock-badge ${movement.kind === "in" ? "ok" : "out"}`}>
                           {movement.kind === "in" ? "Entrée" : "Sortie"}
                         </span>
                       </td>
@@ -450,9 +448,7 @@ export default function CashPage() {
                         <span className="cell-strong">{movement.reason}</span>
                       </td>
                       <td className="num">
-                        <span
-                          className={movement.kind === "out" ? "money-danger" : "money-ok"}
-                        >
+                        <span className={movement.kind === "out" ? "money-danger" : "money-ok"}>
                           {movement.kind === "out" ? "−" : "+"}
                           {formatMoney(movement.amount)}
                         </span>
@@ -496,9 +492,7 @@ export default function CashPage() {
                 <tr key={day.id}>
                   <td>{formatDate(day.business_date)}</td>
                   <td>
-                    <span
-                      className={`stock-badge ${day.status === "open" ? "low" : "ok"}`}
-                    >
+                    <span className={`stock-badge ${day.status === "open" ? "low" : "ok"}`}>
                       {day.status === "open" ? "Ouverte" : "Clôturée"}
                     </span>
                   </td>
@@ -513,9 +507,7 @@ export default function CashPage() {
                     ) : Math.abs(day.difference) < 0.005 ? (
                       <span className="money-ok">0,00 Ar</span>
                     ) : (
-                      <span
-                        className={day.difference > 0 ? "money-warn" : "money-danger"}
-                      >
+                      <span className={day.difference > 0 ? "money-warn" : "money-danger"}>
                         {day.difference > 0 ? "+" : ""}
                         {formatMoney(day.difference)}
                       </span>

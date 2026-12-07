@@ -8,13 +8,7 @@
  */
 
 export type DomainErrorCode =
-  | "VALIDATION"
-  | "NOT_FOUND"
-  | "CONFLICT"
-  | "CONSTRAINT"
-  | "AUTH"
-  | "FORBIDDEN"
-  | "INTERNAL";
+  "VALIDATION" | "NOT_FOUND" | "CONFLICT" | "CONSTRAINT" | "AUTH" | "FORBIDDEN" | "INTERNAL";
 
 export class DomainError extends Error {
   readonly code: DomainErrorCode;

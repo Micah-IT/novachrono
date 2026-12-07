@@ -133,7 +133,15 @@ export default function StockSituationPage() {
               ["Article", "Emplacement", "Quantité", "Unité", "Valeur", "Seuil", "État"],
               filteredLevels.map((r) => {
                 const s = statusOf(r);
-                return [r.article_name, r.location_name, r.quantity_base, r.unit_name ?? "", r.value, r.min_stock || "", s.label];
+                return [
+                  r.article_name,
+                  r.location_name,
+                  r.quantity_base,
+                  r.unit_name ?? "",
+                  r.value,
+                  r.min_stock || "",
+                  s.label,
+                ];
               }),
             );
           }}

@@ -43,7 +43,10 @@ function normalizeAmount(value: unknown): number {
 }
 
 function normalizeMethod(value: unknown): PaymentMethod {
-  return value === "mobile_money" || value === "bank_transfer" || value === "check" || value === "other"
+  return value === "mobile_money" ||
+    value === "bank_transfer" ||
+    value === "check" ||
+    value === "other"
     ? value
     : "cash";
 }
@@ -65,8 +68,7 @@ function requireCategory(db: DatabaseSync, categoryId: unknown): number {
 
 function getExpenseRow(db: DatabaseSync, id: number): Expense {
   const row = db.prepare("SELECT * FROM expenses WHERE id = ?").get(id) as unknown as
-    | Expense
-    | undefined;
+    Expense | undefined;
   if (!row) throw domainError("NOT_FOUND", "Dépense introuvable.");
   return row;
 }
@@ -91,8 +93,7 @@ export function listExpenses(db: DatabaseSync): ExpenseView[] {
 
 export function getExpense(db: DatabaseSync, id: number): ExpenseView {
   const row = db.prepare(`${SELECT_VIEW} WHERE e.id = ?`).get(id) as unknown as
-    | (Expense & { category_name: string })
-    | undefined;
+    (Expense & { category_name: string }) | undefined;
   if (!row) throw domainError("NOT_FOUND", "Dépense introuvable.");
   return toView(row);
 }
@@ -143,7 +144,8 @@ export function updateExpense(db: DatabaseSync, id: number, input: UpdateExpense
   const amount = input.amount !== undefined ? normalizeAmount(input.amount) : before.amount;
   const method = input.method !== undefined ? normalizeMethod(input.method) : before.method;
   const payee = input.payee !== undefined ? optionalText(input.payee) : before.payee;
-  const reference = input.reference !== undefined ? optionalText(input.reference) : before.reference;
+  const reference =
+    input.reference !== undefined ? optionalText(input.reference) : before.reference;
   const note = input.note !== undefined ? optionalText(input.note) : before.note;
 
   assertCashRules(db, method, date, before);

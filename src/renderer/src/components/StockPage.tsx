@@ -189,46 +189,46 @@ export default function StockPage() {
         <div className="page-spacer" />
         {canManage && (
           <div className="stock-actions">
-          <button
-            type="button"
-            className="secondary with-icon"
-            disabled={noLocation || noStockable}
-            title={noLocation ? "Créez d'abord un emplacement" : undefined}
-            onClick={() => setOperation("receive")}
-          >
-            <ArrowDownToLine size={16} />
-            Entrée
-          </button>
-          <button
-            type="button"
-            className="secondary with-icon"
-            disabled={noLocation || noStockable}
-            title={noLocation ? "Créez d'abord un emplacement" : undefined}
-            onClick={() => setOperation("issue")}
-          >
-            <ArrowUpFromLine size={16} />
-            Sortie
-          </button>
-          <button
-            type="button"
-            className="secondary with-icon"
-            disabled={locations.length < 2 || noStockable}
-            title={locations.length < 2 ? "Il faut au moins deux emplacements" : undefined}
-            onClick={() => setOperation("transfer")}
-          >
-            <ArrowLeftRight size={16} />
-            Transfert
-          </button>
-          <button
-            type="button"
-            className="secondary with-icon"
-            disabled={noLocation || noService}
-            title={noService ? "Aucun service avec des consommations" : undefined}
-            onClick={() => setOperation("service")}
-          >
-            <Play size={16} />
-            Exécuter un service
-          </button>
+            <button
+              type="button"
+              className="secondary with-icon"
+              disabled={noLocation || noStockable}
+              title={noLocation ? "Créez d'abord un emplacement" : undefined}
+              onClick={() => setOperation("receive")}
+            >
+              <ArrowDownToLine size={16} />
+              Entrée
+            </button>
+            <button
+              type="button"
+              className="secondary with-icon"
+              disabled={noLocation || noStockable}
+              title={noLocation ? "Créez d'abord un emplacement" : undefined}
+              onClick={() => setOperation("issue")}
+            >
+              <ArrowUpFromLine size={16} />
+              Sortie
+            </button>
+            <button
+              type="button"
+              className="secondary with-icon"
+              disabled={locations.length < 2 || noStockable}
+              title={locations.length < 2 ? "Il faut au moins deux emplacements" : undefined}
+              onClick={() => setOperation("transfer")}
+            >
+              <ArrowLeftRight size={16} />
+              Transfert
+            </button>
+            <button
+              type="button"
+              className="secondary with-icon"
+              disabled={noLocation || noService}
+              title={noService ? "Aucun service avec des consommations" : undefined}
+              onClick={() => setOperation("service")}
+            >
+              <Play size={16} />
+              Exécuter un service
+            </button>
           </div>
         )}
       </div>
@@ -258,16 +258,12 @@ export default function StockPage() {
           <span className="summary-value">{stockStats.articles}</span>
           <span className="summary-detail">Articles avec un niveau suivi</span>
         </div>
-        <div
-          className={`summary-item ${stockStats.low > 0 ? "tone-warn" : "tone-success"}`}
-        >
+        <div className={`summary-item ${stockStats.low > 0 ? "tone-warn" : "tone-success"}`}>
           <span className="summary-label">Sous le seuil</span>
           <span className="summary-value">{stockStats.low}</span>
           <span className="summary-detail">Niveaux à réapprovisionner</span>
         </div>
-        <div
-          className={`summary-item ${stockStats.out > 0 ? "tone-danger" : "tone-success"}`}
-        >
+        <div className={`summary-item ${stockStats.out > 0 ? "tone-danger" : "tone-success"}`}>
           <span className="summary-label">En rupture</span>
           <span className="summary-value">{stockStats.out}</span>
           <span className="summary-detail">Niveaux à quantité nulle</span>
