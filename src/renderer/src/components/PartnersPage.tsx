@@ -1,6 +1,12 @@
-﻿import { useState } from "react";
-import { BookOpen } from "lucide-react";
-import type { Partner, PartnerStatement } from "@shared/types";
+﻿import { useState, type FormEvent } from "react";
+import { BookOpen, Wallet } from "lucide-react";
+import type {
+  CashDayView,
+  Partner,
+  PartnerStatement,
+  PartnerStatementLine,
+  PaymentMethod,
+} from "@shared/types";
 import { api } from "../api";
 import { errorMessage } from "../errors";
 import { CrudPage } from "./CrudPage";
@@ -29,21 +35,126 @@ const STATUS_TONE: Record<string, string> = {
   cancelled: "out",
 };
 
+const PAYMENT_METHODS: Array<{ value: PaymentMethod; label: string }> = [
+  { value: "cash", label: "Espèces" },
+  { value: "mobile_money", label: "Mobile money" },
+  { value: "bank_transfer", label: "Virement" },
+  { value: "check", label: "Chèque" },
+  { value: "other", label: "Autre" },
+];
+
+function round2(n: number) {
+  return Math.round((Number(n) || 0) * 100) / 100;
+}
+
+function today() {
+  return new Date().toISOString().slice(0, 10);
+}
+
 export default function PartnersPage() {
   const { can } = useAuth();
   const [statement, setStatement] = useState<PartnerStatement | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [cashDay, setCashDay] = useState<CashDayView | null>(null);
+  const [cashChecked, setCashChecked] = useState(false);
+  const [payDocId, setPayDocId] = useState<number | null>(null);
+  const [payDate, setPayDate] = useState("");
+  const [payAmount, setPayAmount] = useState("");
+  const [payMethod, setPayMethod] = useState<PaymentMethod>("cash");
+  const [payNote, setPayNote] = useState("");
+  const [payBusy, setPayBusy] = useState(false);
+  const [payError, setPayError] = useState("");
+
+  const canPayTrade = (doc: PartnerStatementLine) =>
+    doc.status !== "cancelled" &&
+    doc.balance > 0 &&
+    can("cash.view") &&
+    can(doc.kind === "sale" ? "sales.manage" : "purchases.manage");
+
+  const payableDocuments = statement?.documents.filter(canPayTrade) ?? [];
+  const payDoc = statement?.documents.find((d) => d.id === payDocId) ?? null;
 
   async function openStatement(partner: Partner) {
     setLoading(true);
     setError("");
+    setNotice("");
+    setPayDocId(null);
     try {
       setStatement(await api.partners.statement(partner.id));
     } catch (e) {
       setError(errorMessage(e));
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function openPayment(documentId?: number) {
+    const target = payableDocuments.find((d) => d.id === documentId) ?? payableDocuments[0];
+    if (!target) return;
+
+    setPayDocId(target.id);
+    setPayAmount(String(round2(target.balance)));
+    setPayMethod("cash");
+    setPayNote("");
+    setPayError("");
+    setNotice("");
+    setCashDay(null);
+    setCashChecked(false);
+    setPayDate(today());
+    setPayBusy(true);
+    try {
+      const day = await api.cash.current();
+      setCashDay(day);
+      setPayDate(day?.business_date ?? today());
+      if (!day) {
+        setPayError(
+          "Aucune journée de caisse n'est ouverte. Ouvrez une journée avant d'enregistrer un paiement.",
+        );
+      }
+    } catch (e) {
+      setPayError(errorMessage(e));
+    } finally {
+      setCashChecked(true);
+      setPayBusy(false);
+    }
+  }
+
+  function selectPayDoc(id: number) {
+    setPayDocId(id);
+    const doc = statement?.documents.find((d) => d.id === id);
+    setPayAmount(doc ? String(round2(doc.balance)) : "");
+    setPayError("");
+  }
+
+  async function submitPayment(event: FormEvent) {
+    event.preventDefault();
+    if (!statement || !payDoc) return;
+    setPayBusy(true);
+    setPayError("");
+    try {
+      const amount = Number(payAmount.replace(",", "."));
+      if (!Number.isFinite(amount) || amount <= 0) {
+        throw new Error("Le montant du paiement doit être supérieur à 0.");
+      }
+      if (amount > payDoc.balance + 0.0001) {
+        throw new Error(`Le montant dépasse le reste à payer (${fmtMoney(payDoc.balance)}).`);
+      }
+      await api.trade.addPayment({
+        document_id: payDoc.id,
+        amount,
+        paid_at: payDate || cashDay?.business_date || today(),
+        note: payNote.trim() || null,
+        method: payMethod,
+      });
+      setStatement(await api.partners.statement(statement.partner.id));
+      setPayDocId(null);
+      setNotice(`Paiement de ${fmtMoney(amount)} enregistré sur ${payDoc.reference}.`);
+    } catch (e) {
+      setPayError(errorMessage(e));
+    } finally {
+      setPayBusy(false);
     }
   }
 
@@ -76,6 +187,7 @@ export default function PartnersPage() {
           className="modal-statement"
         >
           <div className="modal-content statement-content">
+            {notice && <div className="info-banner">{notice}</div>}
             <div className="summary-strip">
               <div className="summary-item tone-info">
                 <span className="summary-label">Ventes</span>
@@ -96,6 +208,21 @@ export default function PartnersPage() {
                 <span className="summary-value">{fmtMoney(statement.totals.balance)}</span>
                 <span className="summary-detail">Positif = le tiers vous doit</span>
               </div>
+            </div>
+            <div className="statement-toolbar">
+              <span className="form-hint">
+                {statement.documents.length} document{statement.documents.length > 1 ? "s" : ""}
+              </span>
+              <div className="page-spacer" />
+              {payableDocuments.length > 0 && (
+                <button
+                  type="button"
+                  className="primary with-icon"
+                  onClick={() => void openPayment()}
+                >
+                  <Wallet size={16} /> Enregistrer un paiement
+                </button>
+              )}
             </div>
             <div className="table-scroll statement-table-wrap">
               <table className="stock-table statement-table">
@@ -127,7 +254,19 @@ export default function PartnersPage() {
                       <td className="num">{fmtMoney(d.total_amount)}</td>
                       <td className="num">{fmtMoney(d.paid_amount)}</td>
                       <td className={`num${d.balance !== 0 ? " statement-due" : ""}`}>
-                        {fmtMoney(d.balance)}
+                        <span className="statement-due-cell">
+                          <span>{fmtMoney(d.balance)}</span>
+                          {canPayTrade(d) && (
+                            <button
+                              type="button"
+                              className="statement-pay-link"
+                              title={`Enregistrer un paiement sur ${d.reference}`}
+                              onClick={() => void openPayment(d.id)}
+                            >
+                              <Wallet size={12} /> Payer
+                            </button>
+                          )}
+                        </span>
                       </td>
                     </tr>
                   ))}
@@ -142,6 +281,108 @@ export default function PartnersPage() {
               </table>
             </div>
           </div>
+        </Modal>
+      )}
+      {statement && payDoc && (
+        <Modal
+          title={`Paiement — ${payDoc.reference}`}
+          onClose={() => setPayDocId(null)}
+          className="modal-payment"
+        >
+          <form className="form" onSubmit={(event) => void submitPayment(event)}>
+            <div className="form-fields">
+              {payError && <div className="error-banner">{payError}</div>}
+              <div className="payment-summary">
+                <div>
+                  <span>Partenaire</span>
+                  <strong>{statement.partner.name}</strong>
+                </div>
+                <div>
+                  <span>Total</span>
+                  <strong>{fmtMoney(payDoc.total_amount)}</strong>
+                </div>
+                <div>
+                  <span>Payé</span>
+                  <strong>{fmtMoney(payDoc.paid_amount)}</strong>
+                </div>
+                <div>
+                  <span>Reste</span>
+                  <strong>{fmtMoney(payDoc.balance)}</strong>
+                </div>
+              </div>
+              <div className="payment-form-grid">
+                <label className="payment-doc">
+                  <span>Document</span>
+                  <select value={payDoc.id} onChange={(e) => selectPayDoc(Number(e.target.value))}>
+                    {payableDocuments.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.reference} — reste {fmtMoney(d.balance)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <span>Date du paiement</span>
+                  <input
+                    type="date"
+                    value={payDate}
+                    min={cashDay?.business_date ?? undefined}
+                    max={cashDay?.business_date ?? undefined}
+                    onChange={(e) => setPayDate(e.target.value)}
+                  />
+                  {cashDay ? (
+                    <span className="form-hint">
+                      Journée ouverte du {fmtDate(cashDay.business_date)}
+                    </span>
+                  ) : cashChecked ? (
+                    <span className="form-hint">Aucune journée de caisse ouverte</span>
+                  ) : (
+                    <span className="form-hint">Vérification de la journée de caisse…</span>
+                  )}
+                </label>
+                <label>
+                  <span>Montant (Ar)</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={payAmount}
+                    onChange={(e) => setPayAmount(e.target.value)}
+                  />
+                </label>
+                <label>
+                  <span>Mode</span>
+                  <select
+                    value={payMethod}
+                    onChange={(e) => setPayMethod(e.target.value as PaymentMethod)}
+                  >
+                    {PAYMENT_METHODS.map((m) => (
+                      <option key={m.value} value={m.value}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="payment-note">
+                  <span>Note</span>
+                  <input
+                    type="text"
+                    value={payNote}
+                    placeholder="Espèces, virement, chèque..."
+                    onChange={(e) => setPayNote(e.target.value)}
+                  />
+                </label>
+              </div>
+            </div>
+            <footer className="form-actions">
+              <button type="button" className="secondary" onClick={() => setPayDocId(null)}>
+                Annuler
+              </button>
+              <button type="submit" className="primary" disabled={payBusy || !cashDay}>
+                Enregistrer le paiement
+              </button>
+            </footer>
+          </form>
         </Modal>
       )}
     </>
