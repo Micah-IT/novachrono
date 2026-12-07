@@ -12,6 +12,23 @@ function fmtMoney(n: number) {
   return `${Math.round((Number(n) || 0) * 100) / 100} Ar`;
 }
 
+function fmtDate(value: string) {
+  const date = new Date(value.includes("T") ? value : `${value}T00:00:00`);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString("fr-FR");
+}
+
+const STATUS_LABEL: Record<string, string> = {
+  draft: "Brouillon",
+  validated: "Validé",
+  cancelled: "Annulé",
+};
+
+const STATUS_TONE: Record<string, string> = {
+  draft: "neutral",
+  validated: "ok",
+  cancelled: "out",
+};
+
 export default function PartnersPage() {
   const { can } = useAuth();
   const [statement, setStatement] = useState<PartnerStatement | null>(null);
@@ -53,9 +70,13 @@ export default function PartnersPage() {
         )}
       />
       {statement && (
-        <Modal title={`Relevé — ${statement.partner.name}`} onClose={() => setStatement(null)} wide>
-          <div className="modal-content">
-            <div className="summary-strip" style={{ marginBottom: 12 }}>
+        <Modal
+          title={`Relevé — ${statement.partner.name}`}
+          onClose={() => setStatement(null)}
+          className="modal-statement"
+        >
+          <div className="modal-content statement-content">
+            <div className="summary-strip">
               <div className="summary-item tone-info">
                 <span className="summary-label">Ventes</span>
                 <span className="summary-value">{fmtMoney(statement.totals.sales_total)}</span>
@@ -76,8 +97,8 @@ export default function PartnersPage() {
                 <span className="summary-detail">Positif = le tiers vous doit</span>
               </div>
             </div>
-            <div className="table-scroll">
-              <table className="stock-table">
+            <div className="table-scroll statement-table-wrap">
+              <table className="stock-table statement-table">
                 <thead>
                   <tr>
                     <th>Date</th>
@@ -92,30 +113,28 @@ export default function PartnersPage() {
                 <tbody>
                   {statement.documents.map((d) => (
                     <tr key={d.id}>
-                      <td>{d.date}</td>
+                      <td>{fmtDate(d.date)}</td>
                       <td>
-                        {d.reference}
-                        {d.is_return === 1 ? " (avoir)" : ""}
+                        <span className="statement-reference">{d.reference}</span>
+                        {d.is_return === 1 && <span className="stock-badge neutral">Avoir</span>}
                       </td>
                       <td>{d.kind === "sale" ? "Vente" : "Achat"}</td>
                       <td>
-                        {d.status === "validated"
-                          ? "Validé"
-                          : d.status === "draft"
-                            ? "Brouillon"
-                            : "Annulé"}
+                        <span className={`stock-badge ${STATUS_TONE[d.status] ?? "neutral"}`}>
+                          {STATUS_LABEL[d.status] ?? d.status}
+                        </span>
                       </td>
                       <td className="num">{fmtMoney(d.total_amount)}</td>
                       <td className="num">{fmtMoney(d.paid_amount)}</td>
-                      <td className="num">
-                        {fmtMoney(Math.max(0, d.total_amount - d.paid_amount))}
+                      <td className={`num${d.balance !== 0 ? " statement-due" : ""}`}>
+                        {fmtMoney(d.balance)}
                       </td>
                     </tr>
                   ))}
                   {statement.documents.length === 0 && (
                     <tr>
                       <td className="empty" colSpan={7}>
-                        Aucun document.
+                        Aucun document pour ce tiers.
                       </td>
                     </tr>
                   )}

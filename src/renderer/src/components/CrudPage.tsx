@@ -424,7 +424,10 @@ export function CrudPage<T extends { id: number }, C>({
 
       <div className="card">
         <div className="table-scroll">
-          <table style={{ minWidth: tableMinWidth }}>
+          <table
+            className={renderRowActions ? "has-extra-actions" : undefined}
+            style={{ minWidth: tableMinWidth }}
+          >
             <thead>
               <tr>
                 {renderHeader("id", "ID", true)}

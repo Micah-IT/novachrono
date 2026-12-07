@@ -576,6 +576,13 @@ th:last-child {
   background: var(--surface-soft);
 }
 
+table.has-extra-actions th:last-child,
+table.has-extra-actions td.actions {
+  width: 136px;
+  min-width: 136px;
+  max-width: 136px;
+}
+
 tbody tr {
   transition: background 0.12s ease;
 }
@@ -860,6 +867,46 @@ td.empty {
   max-height: calc(100vh - 48px);
 }
 
+.modal.modal-statement {
+  width: min(1040px, calc(100vw - 48px));
+  max-height: calc(100vh - 48px);
+}
+
+.modal-statement .statement-content {
+  gap: 14px;
+  padding: 16px 18px 18px;
+}
+
+.modal-statement .table-scroll {
+  flex: 0 1 auto;
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.statement-table {
+  min-width: 700px;
+}
+
+.statement-table th,
+.statement-table td {
+  padding-left: 9px;
+  padding-right: 9px;
+}
+
+.statement-reference {
+  display: inline-block;
+  margin-right: 8px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.statement-table td.statement-due {
+  color: #b45309;
+  font-weight: 700;
+}
+
 .modal-header {
   display: flex;
   align-items: center;
@@ -1136,6 +1183,15 @@ td.empty {
   .modal.modal-payment {
     width: calc(100vw - 24px);
     max-height: calc(100vh - 24px);
+  }
+
+  .modal.modal-statement {
+    width: calc(100vw - 24px);
+    max-height: calc(100vh - 24px);
+  }
+
+  .modal-statement .statement-content {
+    padding: 12px;
   }
 
   .page-header {
@@ -2572,6 +2628,10 @@ td.empty {
 @media (max-width: 560px) {
   .summary-strip {
     grid-template-columns: 1fr;
+  }
+
+  .modal-statement .summary-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
