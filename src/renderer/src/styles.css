@@ -2018,6 +2018,22 @@ td.num.bad {
   font-variant-numeric: tabular-nums;
 }
 
+.dashboard-page {
+  height: auto;
+  min-height: 100%;
+}
+
+.dashboard-page > .card,
+.dashboard-page > .dashboard-grid,
+.dashboard-page > .dashboard-panels,
+.dashboard-page .dashboard-panel {
+  flex: 0 0 auto;
+}
+
+.dashboard-page .dashboard-panel .table-scroll {
+  flex: 0 0 auto;
+}
+
 .dashboard-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -2180,6 +2196,7 @@ td.num.bad {
 .dashboard-panels {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: 14px;
 }
 
