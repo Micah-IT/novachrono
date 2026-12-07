@@ -1584,7 +1584,11 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
         </Modal>
       )}
       {paymentDoc && (
-        <Modal title={`Paiements — ${paymentDoc.reference}`} onClose={() => setPaymentDoc(null)}>
+        <Modal
+          title={`Paiements — ${paymentDoc.reference}`}
+          onClose={() => setPaymentDoc(null)}
+          className="modal-payment"
+        >
           <form className="form" onSubmit={(event) => void submitPayment(event)}>
             <div className="form-fields">
               <div className="payment-summary">

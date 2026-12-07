@@ -855,6 +855,11 @@ td.empty {
   max-height: calc(100vh - 48px);
 }
 
+.modal.modal-payment {
+  width: min(760px, calc(100vw - 48px));
+  max-height: calc(100vh - 48px);
+}
+
 .modal-header {
   display: flex;
   align-items: center;
@@ -1126,6 +1131,11 @@ td.empty {
 
   .modal {
     max-height: 90vh;
+  }
+
+  .modal.modal-payment {
+    width: calc(100vw - 24px);
+    max-height: calc(100vh - 24px);
   }
 
   .page-header {
@@ -1561,8 +1571,16 @@ td.num.bad {
 
 .payment-form-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
+}
+
+.modal-payment .payment-summary,
+.modal-payment .payment-progress,
+.modal-payment .payment-status-line,
+.modal-payment .payment-history,
+.modal-payment .payment-form-grid {
+  flex: 0 0 auto;
 }
 
 .payment-form-grid .payment-note {
