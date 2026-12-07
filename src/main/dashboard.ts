@@ -43,6 +43,17 @@ function documentTotals(
   return { total: Number(row.total) || 0, count: Number(row.count) || 0 };
 }
 
+function expenseTotals(db: DatabaseSync, from: string, to: string): DashboardDocumentTotals {
+  const row = db
+    .prepare(
+      `SELECT COALESCE(SUM(amount), 0) AS total, COUNT(*) AS count
+       FROM expenses
+       WHERE date >= ? AND date <= ?`,
+    )
+    .get(from, to) as unknown as { total: number; count: number };
+  return { total: Number(row.total) || 0, count: Number(row.count) || 0 };
+}
+
 function openBalance(db: DatabaseSync, kind: "purchase" | "sale"): DashboardDocumentTotals {
   const row = db
     .prepare(
@@ -148,6 +159,8 @@ export function getDashboard(db: DatabaseSync, today = localDate()): DashboardDa
     sales_month: documentTotals(db, "sale", from, to),
     purchases_today: documentTotals(db, "purchase", today, today),
     purchases_month: documentTotals(db, "purchase", from, to),
+    expenses_today: expenseTotals(db, today, today),
+    expenses_month: expenseTotals(db, from, to),
     receivables: openBalance(db, "sale"),
     payables: openBalance(db, "purchase"),
     stock: {

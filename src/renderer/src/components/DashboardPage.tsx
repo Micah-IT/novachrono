@@ -4,6 +4,7 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   Package,
+  Receipt,
   RefreshCw,
   Wallet,
 } from "lucide-react";
@@ -141,6 +142,20 @@ export default function DashboardPage() {
               value={formatMoney(data.purchases_month.total)}
               detail={`${data.purchases_month.count} document(s) ce mois`}
               icon={<ArrowDownLeft size={18} />}
+            />
+            <StatCard
+              label="Dépenses du jour"
+              value={formatMoney(data.expenses_today.total)}
+              detail={`${data.expenses_today.count} dépense(s) enregistrée(s)`}
+              icon={<Receipt size={18} />}
+              tone="warn"
+            />
+            <StatCard
+              label="Dépenses du mois"
+              value={formatMoney(data.expenses_month.total)}
+              detail={`${data.expenses_month.count} dépense(s) ce mois`}
+              icon={<Receipt size={18} />}
+              tone="warn"
             />
             <StatCard
               label="Reste à encaisser"

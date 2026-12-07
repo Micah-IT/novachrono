@@ -458,6 +458,44 @@ export interface TradeApi {
   removePayment(documentId: number, paymentId: number): Promise<void>;
 }
 
+export interface ExpenseCategory {
+  id: number;
+  name: string;
+  description: string | null;
+}
+
+export type NewExpenseCategory = Omit<ExpenseCategory, "id">;
+
+export interface Expense {
+  id: number;
+  date: string;
+  category_id: number;
+  amount: number;
+  method: PaymentMethod;
+  payee: string | null;
+  reference: string | null;
+  note: string | null;
+  created_at: string;
+}
+
+export interface ExpenseView extends Expense {
+  category_name: string;
+}
+
+export interface CreateExpenseInput {
+  date: string;
+  category_id: number;
+  amount: number;
+  method?: PaymentMethod;
+  payee?: string | null;
+  reference?: string | null;
+  note?: string | null;
+}
+
+export type UpdateExpenseInput = Partial<CreateExpenseInput>;
+
+export type ExpensesApi = Resource<ExpenseView, CreateExpenseInput>;
+
 export interface PdfResult {
   saved: boolean;
   canceled?: boolean;
@@ -526,6 +564,8 @@ export interface DashboardData {
   sales_month: DashboardDocumentTotals;
   purchases_today: DashboardDocumentTotals;
   purchases_month: DashboardDocumentTotals;
+  expenses_today: DashboardDocumentTotals;
+  expenses_month: DashboardDocumentTotals;
   receivables: DashboardDocumentTotals;
   payables: DashboardDocumentTotals;
   stock: {
@@ -594,6 +634,8 @@ export interface CashMovement {
 export interface CashDaySummary {
   sales_in: number;
   purchases_out: number;
+  /** Dépenses réglées en espèces sur cette journée. */
+  expenses_out: number;
   manual_in: number;
   manual_out: number;
   expected: number;
@@ -776,6 +818,8 @@ export interface Api {
   articleConsumptions: Resource<ArticleConsumption, NewArticleConsumption>;
   stockLocations: Resource<StockLocation, NewStockLocation>;
   partners: PartnersApi;
+  expenseCategories: Resource<ExpenseCategory, NewExpenseCategory>;
+  expenses: ExpensesApi;
   stock: StockApi;
   lotPrices: LotPriceApi;
   inventory: InventoryApi;

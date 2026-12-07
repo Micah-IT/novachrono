@@ -6,6 +6,7 @@ import {
   Lock,
   LockOpen,
   Plus,
+  Receipt,
   RefreshCw,
   Wallet,
 } from "lucide-react";
@@ -294,6 +295,12 @@ export default function CashPage() {
               value={formatMoney(detail.day.summary.purchases_out)}
               detail="Sorties liées aux achats"
               icon={<ArrowDownLeft size={18} />}
+            />
+            <SummaryCard
+              label="Dépenses (espèces)"
+              value={formatMoney(detail.day.summary.expenses_out)}
+              detail="Sorties liées aux dépenses"
+              icon={<Receipt size={18} />}
             />
             <SummaryCard
               label="Mouvements manuels"

@@ -62,6 +62,15 @@ function seed(db) {
     `INSERT INTO audit_log (occurred_at, actor, action, entity, summary)
      VALUES ('2026-12-04 10:00:00', 'local', 'validate', 'trade_document', 'Validation VTE-001')`,
   ).run();
+
+  db.prepare("INSERT INTO expense_categories (id, name) VALUES (1, 'Loyer')").run();
+  db.prepare(
+    `INSERT INTO expenses (id, date, category_id, amount, method)
+     VALUES
+     (1, '2026-12-04', 1, 300, 'cash'),
+     (2, '2026-12-01', 1, 200, 'bank_transfer'),
+     (3, '2026-11-30', 1, 999, 'cash')`,
+  ).run();
 }
 
 test("le tableau de bord agrège ventes, achats, trésorerie, stock et alertes", () => {
@@ -75,6 +84,8 @@ test("le tableau de bord agrège ventes, achats, trésorerie, stock et alertes",
   assert.deepEqual(data.sales_month, { total: 1500, count: 2 });
   assert.deepEqual(data.purchases_today, { total: 800, count: 1 });
   assert.deepEqual(data.purchases_month, { total: 800, count: 1 });
+  assert.deepEqual(data.expenses_today, { total: 300, count: 1 });
+  assert.deepEqual(data.expenses_month, { total: 500, count: 2 });
   assert.deepEqual(data.receivables, { total: 600, count: 1 });
   assert.deepEqual(data.payables, { total: 800, count: 1 });
 

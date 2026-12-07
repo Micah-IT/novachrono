@@ -50,9 +50,9 @@ déconnecte.
 
 Une permission se lit `module.action` : `view` pour consulter, `manage` pour
 créer / modifier / supprimer. Accorder `manage` accorde automatiquement `view`.
-Les modules sont : Tableau de bord, Caisse, Ventes, Achats, Tiers, Prix des lots,
-Stock, Inventaire, Catalogue, Références, Entreprise, Journal d'audit,
-Sauvegardes, Utilisateurs et Rôles.
+Les modules sont : Tableau de bord, Caisse, Ventes, Achats, Dépenses, Tiers,
+Prix des lots, Stock, Inventaire, Catalogue, Références, Entreprise, Journal
+d'audit, Sauvegardes, Utilisateurs et Rôles.
 
 Rôles fournis au démarrage :
 
@@ -60,7 +60,7 @@ Rôles fournis au démarrage :
 | --- | --- |
 | Administrateur | Toutes les permissions (rôle système protégé) |
 | Gestionnaire | Tout sauf Utilisateurs, Rôles et Sauvegardes |
-| Caissier | Ventes, Caisse, Tiers et consultation |
+| Caissier | Ventes, Caisse, Dépenses, Tiers et consultation |
 | Magasinier | Stock, Inventaire, Achats et consultation |
 
 Garde-fous : un utilisateur ne peut ni désactiver ni supprimer son propre compte,
@@ -109,6 +109,20 @@ il ne peut être enregistré que sur la journée ouverte, et devient définitif 
 que cette journée est clôturée. Pour corriger une journée clôturée, passer un
 **mouvement de caisse correctif** sur la journée ouverte plutôt que de supprimer
 l'historique.
+
+## Dépenses
+
+La page **Commerce > Dépenses** enregistre les sorties d'exploitation : date,
+catégorie, montant, mode de paiement (espèces, mobile money, virement, chèque,
+autre), bénéficiaire, référence et note. Les catégories se gèrent librement dans
+**Commerce > Catégories de dépenses** ; une catégorie encore utilisée ne peut pas
+être supprimée.
+
+Une dépense réglée **en espèces** suit la règle de la caisse : elle doit être
+datée de la journée ouverte et devient définitive dès que cette journée est
+clôturée. Son montant est déduit du théorique de caisse et apparaît dans le
+tableau de bord. Les autres modes de paiement n'impactent pas la caisse, mais
+restent comptabilisés dans les totaux du jour et du mois.
 
 ## Consommations par service
 
@@ -209,7 +223,9 @@ l'exécution atomique d'un service avec choix du lot par composant et la
 modification/suppression des mouvements (recalcul FIFO, date personnalisée,
 refus du stock négatif), les prix par lot et le découpage automatique d'une
 vente FIFO multi-lots, ainsi que l'authentification (premier administrateur,
-hachage, connexion, rôles par défaut, permissions et garde-fous).
+hachage, connexion, rôles par défaut, permissions et garde-fous). Ils couvrent
+aussi les dépenses (catégories, validation, verrouillage de caisse et totaux du
+tableau de bord).
 
 ## Build Windows
 

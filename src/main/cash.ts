@@ -76,6 +76,18 @@ function paymentTotals(
   };
 }
 
+/** Dépenses réglées en espèces sur la journée (les autres modes ne touchent pas la caisse). */
+function expenseTotals(db: DatabaseSync, businessDate: string): number {
+  const row = db
+    .prepare(
+      `SELECT COALESCE(SUM(amount), 0) AS total
+       FROM expenses
+       WHERE method = 'cash' AND date = ?`,
+    )
+    .get(businessDate) as unknown as { total: number };
+  return roundMoney(Number(row.total) || 0);
+}
+
 function movementTotals(
   db: DatabaseSync,
   dayId: number,
@@ -97,15 +109,17 @@ function movementTotals(
 
 export function computeCashSummary(db: DatabaseSync, day: CashDay): CashDaySummary {
   const payments = paymentTotals(db, day.business_date);
+  const expensesOut = expenseTotals(db, day.business_date);
   const manual = movementTotals(db, day.id);
   const expected = roundMoney(
     Number(day.opening_amount) +
       payments.sales_in -
-      payments.purchases_out +
+      payments.purchases_out -
+      expensesOut +
       manual.manual_in -
       manual.manual_out,
   );
-  return { ...payments, ...manual, expected };
+  return { ...payments, expenses_out: expensesOut, ...manual, expected };
 }
 
 function toView(db: DatabaseSync, day: CashDay): CashDayView {

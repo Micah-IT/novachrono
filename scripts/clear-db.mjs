@@ -26,6 +26,8 @@ const tables = [
   "trade_payments",
   "trade_lines",
   "trade_documents",
+  "expenses",
+  "expense_categories",
   "cash_movements",
   "cash_days",
   "inventory_lines",

@@ -22,7 +22,7 @@ export interface Option {
 export interface Field<T> {
   key: Extract<keyof T, string>;
   label: string;
-  kind?: "text" | "number" | "select" | "textarea" | "checkbox";
+  kind?: "text" | "number" | "date" | "select" | "textarea" | "checkbox";
   required?: boolean;
   readonly?: boolean;
   options?: () => Promise<Option[]>;
@@ -383,7 +383,7 @@ export function CrudPage<T extends { id: number }, C>({
 
     return (
       <input
-        type={field.kind === "number" ? "number" : "text"}
+        type={field.kind === "number" ? "number" : field.kind === "date" ? "date" : "text"}
         step={field.kind === "number" ? "any" : undefined}
         value={value}
         onChange={(event) => onChange(event.target.value)}

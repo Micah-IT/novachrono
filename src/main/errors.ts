@@ -28,10 +28,6 @@ export class DomainError extends Error {
   }
 }
 
-export function isDomainError(error: unknown): error is DomainError {
-  return error instanceof DomainError;
-}
-
 export function domainError(
   code: DomainErrorCode,
   message: string,

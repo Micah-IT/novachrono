@@ -8,6 +8,8 @@ import {
   articleFields,
   articlePackagingFields,
   categoryFields,
+  expenseCategoryFields,
+  expenseFields,
   packagingFields,
   stockLocationFields,
   unitFields,
@@ -31,6 +33,8 @@ import UsersPage from "./components/UsersPage";
 type PageKey =
   | "dashboard"
   | "cash"
+  | "expenses"
+  | "expenseCategories"
   | "articles"
   | "categories"
   | "units"
@@ -75,6 +79,8 @@ const navGroups: NavGroup[] = [
     items: [
       { key: "sales", label: "Ventes", permission: "sales.view" },
       { key: "purchases", label: "Achats", permission: "purchases.view" },
+      { key: "expenses", label: "Dépenses", permission: "expenses.view" },
+      { key: "expenseCategories", label: "Catégories de dépenses", permission: "expenses.view" },
       { key: "partners", label: "Tiers", permission: "partners.view" },
       { key: "lotPrices", label: "Prix des lots", permission: "lotPrices.view" },
     ],
@@ -184,6 +190,30 @@ export default function App() {
     }
     if (current === "cash") {
       return <CashPage key={current} />;
+    }
+    if (current === "expenses") {
+      return (
+        <CrudPage
+          key={current}
+          title="Dépenses"
+          subtitle="Sorties d'exploitation par catégorie et mode de paiement"
+          resource={api.expenses}
+          fields={expenseFields}
+          canManage={can("expenses.manage")}
+        />
+      );
+    }
+    if (current === "expenseCategories") {
+      return (
+        <CrudPage
+          key={current}
+          title="Catégories de dépenses"
+          subtitle="Loyer, salaires, transport, fournitures..."
+          resource={api.expenseCategories}
+          fields={expenseCategoryFields}
+          canManage={can("expenses.manage")}
+        />
+      );
     }
     if (current === "categories") {
       return (

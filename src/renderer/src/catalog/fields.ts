@@ -3,9 +3,12 @@ import type {
   ArticleConsumption,
   ArticlePackaging,
   Category,
+  ExpenseCategory,
+  ExpenseView,
   Packaging,
   Partner,
   PartnerKind,
+  PaymentMethod,
   StockLocation,
   Unit,
 } from "@shared/types";
@@ -14,6 +17,14 @@ import type { Field, Option } from "../components/CrudPage";
 
 const priceFormatter = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
 const quantityFormatter = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 });
+
+function todayLocal(): string {
+  const now = new Date();
+  const pad = (part: number) => String(part).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+const dateFormatter = new Intl.DateTimeFormat("fr-FR");
 
 const categoryOptions = async (): Promise<Option[]> =>
   (await api.categories.list()).map((item) => ({
@@ -199,4 +210,63 @@ export const articleConsumptionFields: Field<ArticleConsumption>[] = [
     default: 1,
     format: (value) => quantityFormatter.format(Number(value)),
   },
+];
+
+const expenseCategoryOptions = async (): Promise<Option[]> =>
+  (await api.expenseCategories.list()).map((item) => ({
+    value: String(item.id),
+    label: item.name,
+  }));
+
+const paymentMethodOptions = async (): Promise<Option[]> => [
+  { value: "cash", label: "Espèces" },
+  { value: "mobile_money", label: "Mobile money" },
+  { value: "bank_transfer", label: "Virement" },
+  { value: "check", label: "Chèque" },
+  { value: "other", label: "Autre" },
+];
+
+export const expenseCategoryFields: Field<ExpenseCategory>[] = [
+  { key: "name", label: "Nom", required: true },
+  { key: "description", label: "Description", kind: "textarea" },
+];
+
+export const expenseFields: Field<ExpenseView>[] = [
+  {
+    key: "date",
+    label: "Date",
+    kind: "date",
+    required: true,
+    default: todayLocal(),
+    format: (value) => {
+      const date = new Date(`${String(value)}T00:00:00`);
+      return Number.isNaN(date.getTime()) ? String(value) : dateFormatter.format(date);
+    },
+  },
+  {
+    key: "category_id",
+    label: "Catégorie",
+    kind: "select",
+    options: expenseCategoryOptions,
+    required: true,
+  },
+  {
+    key: "amount",
+    label: "Montant (Ar)",
+    kind: "number",
+    required: true,
+    format: (value) => `${priceFormatter.format(Number(value))} Ar`,
+  },
+  {
+    key: "method",
+    label: "Mode de paiement",
+    kind: "select",
+    options: paymentMethodOptions,
+    required: true,
+    default: "cash",
+    parse: (raw) => raw as PaymentMethod,
+  },
+  { key: "payee", label: "Bénéficiaire" },
+  { key: "reference", label: "Référence" },
+  { key: "note", label: "Note", kind: "textarea" },
 ];

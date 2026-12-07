@@ -13,6 +13,8 @@ export type Permission =
   | "sales.manage"
   | "purchases.view"
   | "purchases.manage"
+  | "expenses.view"
+  | "expenses.manage"
   | "partners.view"
   | "partners.manage"
   | "lotPrices.view"
@@ -74,6 +76,14 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
     options: [
       { key: "purchases.view", label: "Consulter" },
       { key: "purchases.manage", label: "Gérer" },
+    ],
+  },
+  {
+    key: "expenses",
+    label: "Dépenses",
+    options: [
+      { key: "expenses.view", label: "Consulter" },
+      { key: "expenses.manage", label: "Gérer" },
     ],
   },
   {
@@ -217,19 +227,6 @@ export function permissionLabel(permission: Permission): string {
   return PERMISSION_LABELS.get(permission) ?? permission;
 }
 
-/** Permissions du `.view` vers son `.manage` et inversement. */
-export function pairedPermission(permission: Permission): Permission | null {
-  if (permission.endsWith(".manage")) {
-    const view = `${permission.slice(0, -".manage".length)}.view`;
-    return isPermission(view) ? view : null;
-  }
-  if (permission.endsWith(".view")) {
-    const manage = `${permission.slice(0, -".view".length)}.manage`;
-    return isPermission(manage) ? manage : null;
-  }
-  return null;
-}
-
 export interface DefaultRoleDefinition {
   name: string;
   description: string;
@@ -242,6 +239,8 @@ const salesDesk: Permission[] = [
   "cash.manage",
   "sales.view",
   "sales.manage",
+  "expenses.view",
+  "expenses.manage",
   "partners.view",
   "partners.manage",
   "catalog.view",

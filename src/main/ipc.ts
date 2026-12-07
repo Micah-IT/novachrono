@@ -51,6 +51,8 @@ const CRUD_RESOURCES: Array<[string, SyncResource<{ id: number }, unknown>, Perm
   ["articlePackaging", repository.articlePackaging as SyncResource<{ id: number }, unknown>, "catalog.manage"],
   ["stockLocations", repository.stockLocations as SyncResource<{ id: number }, unknown>, "references.manage"],
   ["partners", repository.partners as SyncResource<{ id: number }, unknown>, "partners.manage"],
+  ["expenseCategories", repository.expenseCategories as SyncResource<{ id: number }, unknown>, "expenses.manage"],
+  ["expenses", repository.expenses as SyncResource<{ id: number }, unknown>, "expenses.manage"],
 ];
 
 type Handler = (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown;

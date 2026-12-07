@@ -245,16 +245,36 @@ function audit(
   });
 }
 
+/**
+ * Le rôle Administrateur doit toujours posséder toutes les permissions
+ * connues, y compris celles ajoutées par une nouvelle version de l'application.
+ */
+function syncAdminRole(db: DatabaseSync): void {
+  const row = db
+    .prepare("SELECT id, permissions FROM roles WHERE name = ? AND is_system = 1")
+    .get(ADMIN_ROLE_NAME) as { id: number; permissions: string } | undefined;
+  if (!row) return;
+  const before = parsePermissions(row.permissions);
+  const merged = normalizePermissions([...before, ...ALL_PERMISSIONS]);
+  if (merged.length === before.length) return;
+  db.prepare("UPDATE roles SET permissions = ?, updated_at = datetime('now') WHERE id = ?").run(
+    JSON.stringify(merged),
+    row.id,
+  );
+}
+
 /** Crée les rôles par défaut la première fois (table vide). */
 export function ensureAuthSeed(db: DatabaseSync): void {
   const count = db.prepare("SELECT COUNT(*) AS n FROM roles").get() as { n: number };
-  if (Number(count.n) > 0) return;
-  const insert = db.prepare(
-    "INSERT INTO roles (name, description, permissions, is_system) VALUES (?, ?, ?, 1)",
-  );
-  for (const role of DEFAULT_ROLES) {
-    insert.run(role.name, role.description, JSON.stringify(role.permissions));
+  if (Number(count.n) === 0) {
+    const insert = db.prepare(
+      "INSERT INTO roles (name, description, permissions, is_system) VALUES (?, ?, ?, 1)",
+    );
+    for (const role of DEFAULT_ROLES) {
+      insert.run(role.name, role.description, JSON.stringify(role.permissions));
+    }
   }
+  syncAdminRole(db);
 }
 
 function refreshSession(db: DatabaseSync): AuthUser | null {
@@ -275,10 +295,6 @@ export function currentUser(): AuthUser | null {
 /** Acteur lisible pour le journal d'audit. */
 export function currentActor(): string {
   return sessionUser?.username ?? "local";
-}
-
-export function isAuthenticated(): boolean {
-  return sessionUser !== null;
 }
 
 export function hasPermission(permission: Permission): boolean {

@@ -48,6 +48,13 @@ import {
   openCashDay,
 } from "./cash";
 import { getCompanySettings, updateCompanySettings } from "./company";
+import {
+  createExpense,
+  getExpense,
+  listExpenses,
+  removeExpense,
+  updateExpense,
+} from "./expenses";
 import { currentActor } from "./auth";
 import type {
   Article,
@@ -62,9 +69,12 @@ import type {
   CompanySettings,
   CompanySettingsInput,
   CreateCashMovementInput,
+  CreateExpenseInput,
   CreateInventorySessionInput,
   CreateTradeDocumentInput,
   CreateTradePaymentInput,
+  ExpenseCategory,
+  ExpenseView,
   InventoryLineInput,
   InventoryLineView,
   InventorySession,
@@ -75,6 +85,7 @@ import type {
   NewArticleConsumption,
   NewArticlePackaging,
   NewCategory,
+  NewExpenseCategory,
   NewPackaging,
   NewPartner,
   NewStockLocation,
@@ -100,6 +111,7 @@ import type {
   TradeLineView,
   TradePayment,
   UpdateTradeDocumentInput,
+  UpdateExpenseInput,
   Unit,
 } from "../shared/types";
 
@@ -167,6 +179,14 @@ const COLUMNS: Record<string, { insert: readonly string[]; update: readonly stri
   partners: {
     insert: ["kind", "name", "phone", "email", "address", "note"],
     update: ["kind", "name", "phone", "email", "address", "note"],
+  },
+  expense_categories: {
+    insert: ["name", "description"],
+    update: ["name", "description"],
+  },
+  expenses: {
+    insert: ["date", "category_id", "amount", "method", "payee", "reference", "note"],
+    update: ["date", "category_id", "amount", "method", "payee", "reference", "note"],
   },
 };
 
@@ -248,6 +268,8 @@ const ENTITY_LABEL: Record<string, string> = {
   article_consumptions: "consommation",
   stock_locations: "emplacement",
   partners: "tiers",
+  expense_categories: "catégorie de dépense",
+  expenses: "dépense",
   stock_movement: "mouvement de stock",
   lot_sale_price: "prix de lot",
   inventory_session: "session d'inventaire",
@@ -751,6 +773,78 @@ export const repository = {
       );
       return { partner, documents, totals };
     },
+  },
+
+  expenseCategories: {
+    ...createSimpleResource<ExpenseCategory, NewExpenseCategory>("expense_categories"),
+    remove: (id: number) => {
+      const used = one<{ n: number }>(
+        "SELECT COUNT(*) AS n FROM expenses WHERE category_id = ?",
+        id,
+      );
+      if (used && Number(used.n) > 0) {
+        throw new Error(
+          "Impossible : cette catégorie contient encore des dépenses. Déplacez-les ou supprimez-les d'abord.",
+        );
+      }
+      const before = getById<ExpenseCategory>("expense_categories", id);
+      erase("expense_categories", id);
+      recordAudit(
+        "remove",
+        "expense_categories",
+        id,
+        `Suppression catégorie de dépense #${id}`,
+        undefined,
+        before,
+        null,
+      );
+    },
+  },
+
+  expenses: {
+    list: (): ExpenseView[] => listExpenses(getDb()),
+    create: (data: CreateExpenseInput): ExpenseView =>
+      transaction(() => {
+        const row = createExpense(getDb(), data);
+        recordAudit(
+          "create",
+          "expenses",
+          row.id,
+          `Création dépense #${row.id} (${row.amount} Ar)`,
+          data,
+          null,
+          row,
+        );
+        return row;
+      }),
+    update: (id: number, data: UpdateExpenseInput) =>
+      transaction(() => {
+        const before = getExpense(getDb(), id);
+        updateExpense(getDb(), id, data);
+        recordAudit(
+          "update",
+          "expenses",
+          id,
+          `Modification dépense #${id}`,
+          data,
+          before,
+          getExpense(getDb(), id),
+        );
+      }),
+    remove: (id: number) =>
+      transaction(() => {
+        const before = getExpense(getDb(), id);
+        removeExpense(getDb(), id);
+        recordAudit(
+          "remove",
+          "expenses",
+          id,
+          `Suppression dépense #${id}`,
+          undefined,
+          before,
+          null,
+        );
+      }),
   },
 
   stock: {

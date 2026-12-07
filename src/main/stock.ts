@@ -1005,15 +1005,3 @@ export function stockReferences(db: DatabaseSync, articleId: number): string[] {
     .all(articleId) as unknown as { reference: string }[];
   return rows.map((row) => row.reference);
 }
-
-/** Quantité restante d'un article dans un emplacement. */
-export function availableQuantity(db: DatabaseSync, articleId: number, locationId: number): number {
-  const row = db
-    .prepare(
-      `SELECT COALESCE(SUM(remaining_base), 0) AS total
-       FROM stock_layers
-       WHERE article_id = ? AND location_id = ? AND remaining_base > 0`,
-    )
-    .get(articleId, locationId) as { total: number };
-  return roundQuantity(row.total);
-}

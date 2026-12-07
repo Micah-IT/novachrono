@@ -6,6 +6,7 @@ import {
   createRole,
   createUser,
   currentUser,
+  ensureAuthSeed,
   getAuthStatus,
   hasPermission,
   listRoles,
@@ -240,6 +241,7 @@ test("les rôles par défaut couvrent les profils métier", () => {
   const manager = roles.get("Gestionnaire");
   assert.ok(manager?.has("sales.manage"));
   assert.ok(manager?.has("stock.manage"));
+  assert.ok(manager?.has("expenses.manage"));
   assert.equal(manager?.has("users.manage"), false);
   assert.equal(manager?.has("roles.manage"), false);
   assert.equal(manager?.has("backups.manage"), false);
@@ -247,6 +249,7 @@ test("les rôles par défaut couvrent les profils métier", () => {
   const cashier = roles.get("Caissier");
   assert.ok(cashier?.has("sales.manage"));
   assert.ok(cashier?.has("cash.manage"));
+  assert.ok(cashier?.has("expenses.manage"));
   assert.equal(cashier?.has("stock.manage"), false);
   assert.equal(cashier?.has("purchases.manage"), false);
 
@@ -256,6 +259,25 @@ test("les rôles par défaut couvrent les profils métier", () => {
   assert.ok(storekeeper?.has("purchases.manage"));
   assert.equal(storekeeper?.has("sales.manage"), false);
   assert.equal(storekeeper?.has("cash.manage"), false);
+  db.close();
+});
+
+test("le rôle Administrateur récupère les permissions ajoutées par une mise à jour", () => {
+  const db = createDb();
+  setupAdminAccount(db);
+  const admin = listRoles(db).find((role) => role.name === "Administrateur");
+  assert.ok(admin);
+
+  db.prepare("UPDATE roles SET permissions = ? WHERE id = ?").run(
+    JSON.stringify(["dashboard.view"]),
+    admin.id,
+  );
+  ensureAuthSeed(db);
+
+  const updated = listRoles(db).find((role) => role.name === "Administrateur");
+  assert.ok(updated?.permissions.includes("dashboard.view"));
+  assert.ok(updated?.permissions.includes("expenses.manage"));
+  assert.ok((updated?.permissions.length ?? 0) > 1);
   db.close();
 });
 
