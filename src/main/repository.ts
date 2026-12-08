@@ -27,6 +27,7 @@ import {
 import {
   addTradePayment,
   cancelTradeDocument,
+  convertTradeDocument,
   createReturnDraft,
   createTradeDocument,
   getTradeDocument,
@@ -1132,6 +1133,20 @@ export const repository = {
           `Création avoir/retour ${document.reference} depuis #${sourceId}`,
           { source_document_id: sourceId },
           null,
+          document,
+        );
+        return document;
+      }),
+    convert: (sourceId: number): TradeDocument =>
+      transaction(() => {
+        const document = convertTradeDocument(getDb(), sourceId);
+        recordAudit(
+          "convert",
+          "trade_document",
+          document.id,
+          `Conversion ${document.reference} depuis le document source #${sourceId}`,
+          { source_document_id: sourceId },
+          getTradeDocument(getDb(), sourceId).document,
           document,
         );
         return document;

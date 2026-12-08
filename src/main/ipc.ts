@@ -127,7 +127,7 @@ function bind<T extends { id: number }, C>(
   });
 }
 
-type TradeKind = "purchase" | "sale";
+type TradeKind = "purchase" | "sale" | "quote" | "purchase_order";
 
 /** Lit le type réel du document pour exiger la bonne permission. */
 function tradeKindOf(id: unknown): TradeKind {
@@ -138,13 +138,13 @@ function tradeKindOf(id: unknown): TradeKind {
 }
 
 function requireTrade(kind: TradeKind, mode: "view" | "manage"): void {
-  const module = kind === "sale" ? "sales" : "purchases";
+  const module = kind === "sale" || kind === "quote" ? "sales" : "purchases";
   requirePermission(`${module}.${mode}` as Permission);
 }
 
 function tradePermissionOf(data: unknown): TradeKind {
   const kind = (data as { kind?: string } | null)?.kind;
-  if (kind !== "purchase" && kind !== "sale") {
+  if (kind !== "purchase" && kind !== "sale" && kind !== "quote" && kind !== "purchase_order") {
     throw domainError("VALIDATION", "Type de document invalide.");
   }
   return kind;
@@ -286,16 +286,16 @@ export function registerIpc(): void {
     permission: "inventory.manage",
   });
 
-  // --- Ventes / achats --------------------------------------------------
+  // --- Ventes / achats / devis / bons de commande --------------------------
   handle("trade:documents", (_event, kind) => {
-    if (kind === "purchase" || kind === "sale") {
-      requireTrade(kind, "view");
-    } else {
-      // Sans filtre de type, la liste couvre ventes et achats : il faut les deux accès.
-      requirePermission("sales.view");
-      requirePermission("purchases.view");
+    if (kind === "purchase" || kind === "purchase_order" || kind === "sale" || kind === "quote") {
+      requireTrade(kind as TradeKind, "view");
+      return repository.trade.documents(kind as TradeKind);
     }
-    return repository.trade.documents(kind as TradeKind | undefined);
+    // Sans filtre de type, la liste couvre ventes, achats, devis et bons de commande.
+    requirePermission("sales.view");
+    requirePermission("purchases.view");
+    return repository.trade.documents(undefined);
   });
   handle("trade:get", (_event, id) => {
     requireTrade(tradeKindOf(id), "view");
@@ -324,6 +324,10 @@ export function registerIpc(): void {
   handle("trade:createReturn", (_event, sourceId) => {
     requireTrade(tradeKindOf(sourceId), "manage");
     return repository.trade.createReturn(sourceId as number);
+  });
+  handle("trade:convert", (_event, sourceId) => {
+    requireTrade(tradeKindOf(sourceId), "manage");
+    return repository.trade.convert(sourceId as number);
   });
   handle("trade:payments", (_event, documentId) => {
     requireTrade(tradeKindOf(documentId), "view");

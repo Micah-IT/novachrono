@@ -296,7 +296,7 @@ export interface InventoryApi {
 }
 
 export type PartnerKind = "supplier" | "customer" | "both";
-export type TradeKind = "purchase" | "sale";
+export type TradeKind = "purchase" | "sale" | "quote" | "purchase_order";
 export type TradeStatus = "draft" | "validated" | "cancelled";
 export type PaymentStatus = "unpaid" | "partial" | "paid";
 export type PaymentMethod = "cash" | "mobile_money" | "bank_transfer" | "check" | "other";
@@ -346,7 +346,10 @@ export interface TradeDocument {
   status: TradeStatus;
   date: string;
   note: string | null;
+  /** Montant net (total des lignes après remise) en devise de l'entreprise. */
   total_amount: number;
+  /** Taux de TVA du document (0 = non applicable). */
+  tva_rate: number;
   paid_amount: number;
   payment_status: PaymentStatus;
   created_at: string;
@@ -364,6 +367,7 @@ export interface TradeLine {
   quantity: number;
   unit_price: number;
   line_total: number;
+  discount_amount: number;
   reference: string | null;
   reference_locked: 0 | 1;
   note: string | null;
@@ -389,6 +393,8 @@ export interface TradeLineInput {
   packaging_id: number | null;
   quantity: number;
   unit_price: number;
+  /** Remise commerciale en devise (montant HT) appliquée à la ligne. */
+  discount_amount?: number;
   reference?: string | null;
   lot_locked?: boolean;
   note?: string | null;
@@ -402,6 +408,8 @@ export interface CreateTradeDocumentInput {
   location_id: number;
   date: string;
   note?: string | null;
+  /** Taux de TVA du document (0 = non applicable). */
+  tva_rate?: number;
   is_return?: boolean;
   source_document_id?: number | null;
   lines: TradeLineInput[];
@@ -453,6 +461,8 @@ export interface TradeApi {
   cancel(id: number): Promise<TradeDocument>;
   remove(id: number): Promise<void>;
   createReturn(sourceId: number): Promise<TradeDocument>;
+  /** Convertit un devis (ou un bon de commande) en document commercial brouillon. */
+  convert(sourceId: number): Promise<TradeDocument>;
   payments(documentId: number): Promise<TradePayment[]>;
   addPayment(data: CreateTradePaymentInput): Promise<TradePayment>;
   removePayment(documentId: number, paymentId: number): Promise<void>;

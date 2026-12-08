@@ -158,6 +158,8 @@ const api: Api = {
     remove: (id: number) => ipcRenderer.invoke("trade:remove", id) as Promise<void>,
     createReturn: (sourceId: number) =>
       ipcRenderer.invoke("trade:createReturn", sourceId) as Promise<TradeDocument>,
+    convert: (sourceId: number) =>
+      ipcRenderer.invoke("trade:convert", sourceId) as Promise<TradeDocument>,
     payments: (documentId: number) =>
       ipcRenderer.invoke("trade:payments", documentId) as Promise<TradePayment[]>,
     addPayment: (data: CreateTradePaymentInput) =>

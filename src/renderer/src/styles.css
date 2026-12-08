@@ -1945,7 +1945,7 @@ td.num.bad {
 
 .trade-line-grid {
   display: grid;
-  grid-template-columns: 2.6fr 1.3fr 1.3fr 0.7fr 0.9fr auto;
+  grid-template-columns: 2.6fr 1.3fr 1.3fr 0.7fr 0.9fr 0.8fr auto;
   gap: 8px;
   align-items: end;
 }

@@ -504,6 +504,99 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    version: 22,
+    name: "commercial-documents-quotes",
+    up: (db) => {
+      const tradeColumns = tableColumns(db, "trade_documents");
+      const tradeLinesColumns = tableColumns(db, "trade_lines");
+      if (tradeColumns.size === 0) {
+        // Base partielle (tests) : aucun document commercial n'existe encore.
+        return;
+      }
+      const needsRebuild = !tradeColumns.has("tva_rate");
+      if (needsRebuild) {
+        db.exec("ALTER TABLE trade_documents ADD COLUMN tva_rate REAL NOT NULL DEFAULT 0");
+      }
+      if (!tradeLinesColumns.has("discount_amount")) {
+        db.exec("ALTER TABLE trade_lines ADD COLUMN discount_amount REAL NOT NULL DEFAULT 0");
+      }
+      // Sur une base fraîche, le schéma de base contient déjà les nouveaux kinds.
+      if (!needsRebuild) {
+        return;
+      }
+      db.exec("PRAGMA defer_foreign_keys = ON");
+      db.exec(`
+        CREATE TABLE trade_documents_new (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          reference TEXT NOT NULL UNIQUE,
+          kind TEXT NOT NULL CHECK (kind IN ('purchase', 'sale', 'quote', 'purchase_order')),
+          partner_id INTEGER REFERENCES partners(id) ON DELETE RESTRICT,
+          contact_name TEXT,
+          contact_phone TEXT,
+          location_id INTEGER NOT NULL REFERENCES stock_locations(id) ON DELETE RESTRICT,
+          status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'validated', 'cancelled')),
+          date TEXT NOT NULL,
+          note TEXT,
+          total_amount REAL NOT NULL DEFAULT 0 CHECK (total_amount >= 0),
+          paid_amount REAL NOT NULL DEFAULT 0 CHECK (paid_amount >= 0),
+          payment_status TEXT NOT NULL DEFAULT 'unpaid' CHECK (payment_status IN ('unpaid', 'partial', 'paid')),
+          created_at TEXT NOT NULL DEFAULT (datetime('now')),
+          validated_at TEXT,
+          cancelled_at TEXT,
+          is_return INTEGER NOT NULL DEFAULT 0 CHECK (is_return IN (0, 1)),
+          source_document_id INTEGER REFERENCES trade_documents(id) ON DELETE SET NULL,
+          tva_rate REAL NOT NULL DEFAULT 0
+        )
+      `);
+      db.exec(`
+        INSERT INTO trade_documents_new (
+          id, reference, kind, partner_id, contact_name, contact_phone, location_id,
+          status, date, note, total_amount, paid_amount, payment_status, created_at, validated_at, cancelled_at,
+          is_return, source_document_id, tva_rate
+        )
+        SELECT
+          id, reference, kind, partner_id, contact_name, contact_phone, location_id,
+          status, date, note, total_amount, paid_amount, payment_status, created_at, validated_at, cancelled_at,
+          is_return, source_document_id, tva_rate
+        FROM trade_documents
+      `);
+      db.exec("ALTER TABLE trade_lines RENAME TO trade_lines_backup");
+      db.exec("DROP TABLE trade_documents");
+      db.exec("ALTER TABLE trade_documents_new RENAME TO trade_documents");
+      db.exec(`
+        CREATE TABLE trade_lines (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          document_id INTEGER NOT NULL REFERENCES trade_documents(id) ON DELETE CASCADE,
+          article_id INTEGER NOT NULL REFERENCES articles(id) ON DELETE RESTRICT,
+          packaging_id INTEGER REFERENCES article_packaging(id) ON DELETE RESTRICT,
+          quantity REAL NOT NULL CHECK (quantity > 0),
+          unit_price REAL NOT NULL DEFAULT 0 CHECK (unit_price >= 0),
+          line_total REAL NOT NULL DEFAULT 0 CHECK (line_total >= 0),
+          discount_amount REAL NOT NULL DEFAULT 0,
+          reference TEXT,
+          reference_locked INTEGER NOT NULL DEFAULT 0 CHECK (reference_locked IN (0, 1)),
+          note TEXT
+        )
+      `);
+      db.exec(`
+        INSERT INTO trade_lines (
+          id, document_id, article_id, packaging_id, quantity, unit_price, line_total, discount_amount, reference, reference_locked, note
+        )
+        SELECT
+          id, document_id, article_id, packaging_id, quantity, unit_price, line_total, discount_amount, reference, reference_locked, note
+        FROM trade_lines_backup
+      `);
+      db.exec("DROP TABLE trade_lines_backup");
+      db.exec("CREATE INDEX IF NOT EXISTS idx_trade_documents_kind ON trade_documents(kind)");
+      db.exec(
+        "CREATE INDEX IF NOT EXISTS idx_trade_documents_partner ON trade_documents(partner_id)",
+      );
+      db.exec("CREATE INDEX IF NOT EXISTS idx_trade_documents_status ON trade_documents(status)");
+      db.exec("CREATE INDEX IF NOT EXISTS idx_trade_lines_document ON trade_lines(document_id)");
+      db.exec("CREATE INDEX IF NOT EXISTS idx_trade_lines_article ON trade_lines(article_id)");
+    },
+  },
 ];
 
 export function migrate(db: DatabaseSync, options: MigrateOptions): MigrateResult {

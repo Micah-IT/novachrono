@@ -48,6 +48,8 @@ type PageKey =
   | "inventory"
   | "purchases"
   | "sales"
+  | "quotes"
+  | "purchaseOrders"
   | "lotPrices"
   | "partners"
   | "audit"
@@ -79,6 +81,8 @@ const navGroups: NavGroup[] = [
     label: "Commerce",
     items: [
       { key: "sales", label: "Ventes", permission: "sales.view" },
+      { key: "quotes", label: "Devis", permission: "sales.view" },
+      { key: "purchaseOrders", label: "Bons de commande", permission: "purchases.view" },
       { key: "purchases", label: "Achats", permission: "purchases.view" },
       { key: "expenses", label: "Dépenses", permission: "expenses.view" },
       { key: "expenseCategories", label: "Catégories de dépenses", permission: "expenses.view" },
@@ -315,6 +319,12 @@ export default function App() {
     }
     if (current === "purchases") {
       return <TradePage key={current} kind="purchase" />;
+    }
+    if (current === "purchaseOrders") {
+      return <TradePage key={current} kind="purchase_order" />;
+    }
+    if (current === "quotes") {
+      return <TradePage key={current} kind="quote" />;
     }
     if (current === "sales") {
       return <TradePage key={current} kind="sale" />;

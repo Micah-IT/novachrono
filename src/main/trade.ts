@@ -56,7 +56,11 @@ function nextReference(db: DatabaseSync, kind: TradeKind, isReturn: boolean): st
       : "AVC"
     : kind === "purchase"
       ? "ACH"
-      : "VTE";
+      : kind === "purchase_order"
+        ? "BC"
+        : kind === "quote"
+          ? "DEV"
+          : "VTE";
   const year = new Date().getFullYear();
   const base = `${prefix}-${year}-`;
   const row = db
@@ -80,16 +84,15 @@ function normalizeDate(value: string): string {
 
 function assertPartnerKind(db: DatabaseSync, partnerId: number | null, kind: TradeKind): void {
   if (partnerId === null) {
-    if (kind === "purchase") throw new Error("Le fournisseur est obligatoire pour un achat.");
+    if (kind === "purchase" || kind === "purchase_order")
+      throw new Error("Le fournisseur est obligatoire pour un achat.");
     return;
   }
   const row = db.prepare("SELECT kind FROM partners WHERE id = ?").get(partnerId) as
     { kind: string } | undefined;
   if (!row) throw new Error("Tiers introuvable.");
-  const ok =
-    row.kind === "both" ||
-    (kind === "purchase" && row.kind === "supplier") ||
-    (kind === "sale" && row.kind === "customer");
+  const expected = kind === "purchase" || kind === "purchase_order" ? "supplier" : "customer";
+  const ok = row.kind === "both" || row.kind === expected;
   if (!ok) throw new Error("Le type de tiers ne correspond pas au document.");
 }
 
@@ -109,6 +112,7 @@ interface NormalizedTradeLine {
   quantity: number;
   unit_price: number;
   line_total: number;
+  discount_amount: number;
   reference: string | null;
   reference_locked: 0 | 1;
   note: string | null;
@@ -136,6 +140,10 @@ function normalizeLines(
     if (!Number.isFinite(line.unit_price) || line.unit_price < 0) {
       throw new Error("Le prix unitaire doit être supérieur ou égal à 0.");
     }
+    const discount = roundQuantity(line.discount_amount ?? 0);
+    if (!Number.isFinite(discount) || discount < 0) {
+      throw new Error("La remise ne peut pas être négative.");
+    }
     if (line.packaging_id !== null && line.packaging_id !== undefined) {
       const pkg = db
         .prepare("SELECT article_id FROM article_packaging WHERE id = ?")
@@ -149,12 +157,14 @@ function normalizeLines(
     const unit_price = roundQuantity(line.unit_price);
     const reference = line.reference?.trim() || null;
     const reference_locked = line.lot_locked === true || reference !== null ? 1 : 0;
+    const lineTotal = roundQuantity(Math.max(0, quantity * unit_price - discount));
     return {
       article_id: line.article_id,
       packaging_id: line.packaging_id ?? null,
       quantity,
       unit_price,
-      line_total: roundQuantity(quantity * unit_price),
+      line_total: lineTotal,
+      discount_amount: discount,
       reference,
       reference_locked: reference_locked as 0 | 1,
       note: line.note?.trim() || null,
@@ -170,8 +180,8 @@ function replaceLines(
 ) {
   db.prepare("DELETE FROM trade_lines WHERE document_id = ?").run(documentId);
   const insert = db.prepare(
-    `INSERT INTO trade_lines (document_id, article_id, packaging_id, quantity, unit_price, line_total, reference, reference_locked, note)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO trade_lines (document_id, article_id, packaging_id, quantity, unit_price, line_total, discount_amount, reference, reference_locked, note)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   let total = 0;
   for (const line of lines) {
@@ -182,6 +192,7 @@ function replaceLines(
       line.quantity,
       line.unit_price,
       line.line_total,
+      line.discount_amount,
       line.reference,
       line.reference_locked,
       line.note,
@@ -279,6 +290,7 @@ function expandSaleLines(
           quantity,
           unit_price,
           line_total: roundQuantity(quantity * unit_price),
+          discount_amount: line.discount_amount,
           reference,
           reference_locked: 1,
           note: line.note,
@@ -373,14 +385,12 @@ function normalizePaymentMethod(
     : "cash";
 }
 
-export function createTradeDocument(
-  db: DatabaseSync,
-  input: CreateTradeDocumentInput,
-): TradeDocument {
+function totalTtc(doc: { total_amount: number; tva_rate: number }): number {
+  return roundQuantity(doc.total_amount * (1 + (doc.tva_rate ?? 0) / 100));
+}
+
+function insertCommercialDraft(db: DatabaseSync, input: CreateTradeDocumentInput): TradeDocument {
   return withSavepoint(db, () => {
-    requireOpenCashDay(db);
-    if (input.kind !== "purchase" && input.kind !== "sale")
-      throw new Error("Type de document invalide.");
     const isReturn = input.is_return === true;
     assertPartnerKind(db, input.partner_id ?? null, input.kind);
     assertLocation(db, input.location_id);
@@ -403,8 +413,8 @@ export function createTradeDocument(
         : null;
     const info = db
       .prepare(
-        `INSERT INTO trade_documents (reference, kind, partner_id, contact_name, contact_phone, location_id, status, date, note, total_amount, is_return, source_document_id)
-         VALUES (?, ?, ?, ?, ?, ?, 'draft', ?, ?, 0, ?, ?)`,
+        `INSERT INTO trade_documents (reference, kind, partner_id, contact_name, contact_phone, location_id, status, date, note, total_amount, is_return, source_document_id, tva_rate)
+         VALUES (?, ?, ?, ?, ?, ?, 'draft', ?, ?, 0, ?, ?, ?)`,
       )
       .run(
         reference,
@@ -417,19 +427,19 @@ export function createTradeDocument(
         note,
         isReturn ? 1 : 0,
         sourceId,
+        input.tva_rate ?? 0,
       );
     const id = Number(info.lastInsertRowid);
     replaceLines(db, id, lines);
     if (input.payment) {
       const created = getDocument(db, id);
+      const total = totalTtc(created);
       const amount =
-        input.payment.full === true
-          ? roundQuantity(created.total_amount)
-          : roundQuantity(input.payment.amount);
+        input.payment.full === true ? roundQuantity(total) : roundQuantity(input.payment.amount);
       if (!Number.isFinite(amount) || amount <= 0) {
         throw new Error("Le montant du paiement doit être supérieur à 0.");
       }
-      if (amount > roundQuantity(created.total_amount) + 0.0001) {
+      if (amount > roundQuantity(total) + 0.0001) {
         throw new Error("Le paiement dépasse le total du document.");
       }
       const paidAt = normalizeDate(input.payment.paid_at || date);
@@ -446,6 +456,25 @@ export function createTradeDocument(
       refreshDocumentPayment(db, id);
     }
     return getDocument(db, id);
+  });
+}
+
+export function createTradeDocument(
+  db: DatabaseSync,
+  input: CreateTradeDocumentInput,
+): TradeDocument {
+  return withSavepoint(db, () => {
+    if (
+      input.kind !== "purchase" &&
+      input.kind !== "sale" &&
+      input.kind !== "quote" &&
+      input.kind !== "purchase_order"
+    ) {
+      throw new Error("Type de document invalide.");
+    }
+    // Les devis et bons de commande n'engagent pas la caisse (pas de mouvement).
+    if (input.kind === "purchase" || input.kind === "sale") requireOpenCashDay(db);
+    return insertCommercialDraft(db, input);
   });
 }
 
@@ -482,7 +511,7 @@ export function updateTradeDocument(
     }
     refreshDocumentPayment(db, id);
     const updated = getDocument(db, id);
-    if (updated.paid_amount > updated.total_amount + 0.0001) {
+    if (updated.paid_amount > totalTtc(updated) + 0.0001) {
       throw new Error("Le total ne peut pas être inférieur aux paiements déjà enregistrés.");
     }
     return updated;
@@ -495,6 +524,7 @@ interface StoredTradeLine {
   quantity: number;
   unit_price: number;
   line_total: number;
+  discount_amount: number;
   reference: string | null;
   reference_locked: 0 | 1;
   note: string | null;
@@ -510,6 +540,9 @@ export function validateTradeDocument(db: DatabaseSync, id: number): TradeDocume
   return withSavepoint(db, () => {
     const doc = getDocument(db, id);
     if (doc.status !== "draft") throw new Error("Seul un brouillon peut être validé.");
+    if (doc.kind !== "purchase" && doc.kind !== "sale") {
+      throw new Error("Seul un document commercial (achat ou vente) peut être validé.");
+    }
     let lines = readTradeLines(db, id);
     if (!lines.length) throw new Error("Le document ne contient aucune ligne.");
 
@@ -530,7 +563,7 @@ export function validateTradeDocument(db: DatabaseSync, id: number): TradeDocume
         replaceLines(db, id, expanded);
         refreshDocumentPayment(db, id);
         const updated = getDocument(db, id);
-        if (updated.paid_amount > updated.total_amount + 0.0001) {
+        if (updated.paid_amount > totalTtc(updated) + 0.0001) {
           throw new Error("Le total recalculé est inférieur aux paiements déjà enregistrés.");
         }
         lines = readTradeLines(db, id);
@@ -603,7 +636,7 @@ function refreshDocumentPayment(db: DatabaseSync, documentId: number): void {
     .get(documentId) as { paid: number };
   const doc = getDocument(db, documentId);
   const paid = roundQuantity(Number(row.paid) || 0);
-  const total = roundQuantity(doc.total_amount);
+  const total = totalTtc(doc);
   const status = paid <= 0 ? "unpaid" : paid + 0.0001 >= total ? "paid" : "partial";
   db.prepare("UPDATE trade_documents SET paid_amount = ?, payment_status = ? WHERE id = ?").run(
     paid,
@@ -712,10 +745,51 @@ export function createReturnDraft(db: DatabaseSync, sourceId: number): TradeDocu
         packaging_id: line.packaging_id,
         quantity: line.quantity,
         unit_price: line.unit_price,
+        discount_amount: line.discount_amount,
         reference: line.reference,
         lot_locked: line.reference_locked === 1,
         note: line.note,
       })),
     });
+  });
+}
+
+/**
+ * Convertit un devis (en vente) ou un bon de commande (en achat) en un
+ * document commercial brouillon, opposé côté flux, avec ses lignes.
+ */
+export function convertTradeDocument(db: DatabaseSync, sourceId: number): TradeDocument {
+  return withSavepoint(db, () => {
+    const source = getDocument(db, sourceId);
+    if (source.kind !== "quote" && source.kind !== "purchase_order") {
+      throw new Error("Seul un devis ou un bon de commande peut être converti.");
+    }
+    if (source.status !== "draft") {
+      throw new Error("Seul un document en brouillon peut être converti.");
+    }
+    const lines = readTradeLines(db, sourceId);
+    if (!lines.length) throw new Error("Le document source ne contient aucune ligne.");
+    const targetKind: TradeKind = source.kind === "quote" ? "sale" : "purchase";
+    const converted = insertCommercialDraft(db, {
+      kind: targetKind,
+      partner_id: source.partner_id,
+      contact_name: source.contact_name,
+      contact_phone: source.contact_phone,
+      location_id: source.location_id,
+      date: source.date,
+      note: source.note,
+      lines: lines.map((line) => ({
+        article_id: line.article_id,
+        packaging_id: line.packaging_id,
+        quantity: line.quantity,
+        unit_price: line.unit_price,
+        discount_amount: line.discount_amount,
+        reference: line.reference,
+        lot_locked: line.reference_locked === 1,
+        note: line.note,
+      })),
+      source_document_id: sourceId,
+    });
+    return converted;
   });
 }

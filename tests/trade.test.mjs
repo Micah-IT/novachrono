@@ -5,6 +5,7 @@ import { test } from "node:test";
 import {
   addTradePayment,
   cancelTradeDocument,
+  convertTradeDocument,
   createTradeDocument,
   removeTradeDocument,
   removeTradePayment,
@@ -461,5 +462,78 @@ test("annuler un brouillon reste possible", () => {
   assert.equal(cancelled.status, "cancelled");
   removeTradeDocument(db, sale.id);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM trade_documents").get().n, 0);
+  db.close();
+});
+
+test("un devis ne nécessite pas d'engagement de caisse et accepte une remise et une TVA", () => {
+  const db = createDb();
+  const customerId = addPartner(db, "customer", "Client");
+
+  const quote = createTradeDocument(db, {
+    kind: "quote",
+    partner_id: customerId,
+    location_id: 1,
+    date: TODAY,
+    tva_rate: 0.2,
+    lines: [{ article_id: 1, packaging_id: null, quantity: 2, unit_price: 10, discount_amount: 2 }],
+  });
+
+  assert.equal(quote.kind, "quote");
+  assert.equal(quote.status, "draft");
+  assert.equal(quote.tva_rate, 0.2);
+  assert.equal(quote.total_amount, 18);
+  assert.equal(Math.round(quote.total_amount * (1 + quote.tva_rate) * 100) / 100, 21.6);
+
+  // Un bon de commande (achat) est également possible sans caisse engagée.
+  const order = createTradeDocument(db, {
+    kind: "purchase_order",
+    partner_id: 1,
+    location_id: 1,
+    date: TODAY,
+    lines: [{ article_id: 1, packaging_id: null, quantity: 5, unit_price: 3 }],
+  });
+  assert.equal(order.kind, "purchase_order");
+  assert.equal(order.status, "draft");
+  db.close();
+});
+
+test("un devis se convertit en vente brouillon puis peut être annulé", () => {
+  const db = createDb();
+  const customerId = addPartner(db, "customer", "Client");
+  const quote = createTradeDocument(db, {
+    kind: "quote",
+    partner_id: customerId,
+    location_id: 1,
+    date: TODAY,
+    lines: [{ article_id: 1, packaging_id: null, quantity: 2, unit_price: 10 }],
+  });
+
+  const converted = convertTradeDocument(db, quote.id);
+  assert.equal(converted.kind, "sale");
+  assert.equal(converted.status, "draft");
+  assert.equal(converted.source_document_id, quote.id);
+  assert.equal(converted.partner_id, customerId);
+  assert.equal(converted.total_amount, 20);
+
+  assert.throws(() => convertTradeDocument(db, converted.id), /devis ou un bon de commande/);
+  const cancelled = cancelTradeDocument(db, quote.id);
+  assert.equal(cancelled.status, "cancelled");
+  db.close();
+});
+
+test("un bon de commande se convertit en achat brouillon", () => {
+  const db = createDb();
+  const order = createTradeDocument(db, {
+    kind: "purchase_order",
+    partner_id: 1,
+    location_id: 1,
+    date: TODAY,
+    lines: [{ article_id: 1, packaging_id: null, quantity: 5, unit_price: 3 }],
+  });
+
+  const converted = convertTradeDocument(db, order.id);
+  assert.equal(converted.kind, "purchase");
+  assert.equal(converted.status, "draft");
+  assert.equal(converted.source_document_id, order.id);
   db.close();
 });

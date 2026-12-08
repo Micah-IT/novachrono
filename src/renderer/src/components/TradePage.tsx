@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import {
+  ArrowRightLeft,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -26,6 +27,7 @@ import type {
   TradeLineView,
   TradePayment,
 } from "@shared/types";
+import type { Permission } from "@shared/permissions";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { errorMessage } from "../errors";
@@ -72,6 +74,7 @@ interface DraftLine {
   reference: string;
   lot_locked: boolean;
   note: string;
+  discount: string;
 }
 
 function emptyLine(): DraftLine {
@@ -83,6 +86,7 @@ function emptyLine(): DraftLine {
     reference: "",
     lot_locked: false,
     note: "",
+    discount: "0",
   };
 }
 
@@ -106,10 +110,15 @@ function sortMark<T extends string>(current: { key: T; dir: SortDir } | null, ke
 
 export default function TradePage({ kind }: { kind: TradeKind }) {
   const { can } = useAuth();
-  const canManage = can(kind === "sale" ? "sales.manage" : "purchases.manage");
-  const isPurchase = kind === "purchase";
-  const title = isPurchase ? "Achats" : "Ventes";
-  const singular = isPurchase ? "achat" : "vente";
+  const isSaleDoc = kind === "sale" || kind === "quote";
+  const isPurchaseDoc = kind === "purchase" || kind === "purchase_order";
+  const managePermission: Permission = isSaleDoc ? "sales.manage" : "purchases.manage";
+  const canManage = can(managePermission);
+  const isPurchase = isPurchaseDoc;
+  const isQuote = kind === "quote";
+  const isOrder = kind === "purchase_order";
+  const title = isQuote ? "Devis" : isOrder ? "Bons de commande" : isPurchase ? "Achats" : "Ventes";
+  const singular = isQuote ? "devis" : isOrder ? "bon de commande" : isPurchase ? "achat" : "vente";
   const partnerLabel = isPurchase ? "Fournisseur" : "Client";
 
   const [docs, setDocs] = useState<TradeDocumentView[]>([]);
@@ -151,6 +160,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
   const [payNowMethod, setPayNowMethod] = useState<
     "cash" | "mobile_money" | "bank_transfer" | "check" | "other"
   >("cash");
+  const [tvaRate, setTvaRate] = useState("0");
   const [pdfData, setPdfData] = useState<{
     document: TradeDocumentView;
     lines: TradeLineView[];
@@ -400,6 +410,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
     setPayNowAmount("");
     setPayNowDate(cashDay?.business_date ?? new Date().toISOString().slice(0, 10));
     setPayNowNote("");
+    setTvaRate("0");
     setShowForm(true);
   }
 
@@ -420,12 +431,14 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
         reference: l.reference ?? "",
         lot_locked: l.reference_locked === 1,
         note: l.note ?? "",
+        discount: String(l.discount_amount ?? 0),
       })),
     );
     for (const l of docLines) ensureRefs(l.article_id);
     setPayNow(false);
     setPayNowAmount("");
     setPayNowNote("");
+    setTvaRate(String(doc.tva_rate ?? 0));
     setShowForm(true);
   }
 
@@ -536,6 +549,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
           packaging_id: line.packaging_id ? Number(line.packaging_id) : null,
           quantity,
           unit_price,
+          discount_amount: Number(line.discount.replace(",", ".")) || 0,
           reference,
           lot_locked: line.lot_locked || reference !== null,
           note: line.note.trim() || null,
@@ -550,7 +564,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
             method?: "cash" | "mobile_money" | "bank_transfer" | "check" | "other";
           }
         | undefined;
-      if (!isPurchase && !editing && payNow) {
+      if (kind === "sale" && !editing && payNow) {
         const raw = payNowAmount.trim();
         const total = payloadLines.reduce((sum, line) => sum + line.quantity * line.unit_price, 0);
         if (raw === "") {
@@ -587,6 +601,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
         date,
         note: note.trim() || null,
         lines: payloadLines,
+        tva_rate: Number(tvaRate.replace(",", ".")) || 0,
         ...(payment ? { payment } : {}),
       };
       if (editing) await api.trade.update(editing.id, payload);
@@ -651,6 +666,22 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
       const doc = await api.trade.createReturn(id);
       await load();
       setSelectedId(doc.id);
+    } catch (r) {
+      setError(errorMessage(r));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function convertDoc(id: number) {
+    if (!window.confirm("Convertir ce document en un document commercial brouillon ?")) return;
+    setBusy(true);
+    setError("");
+    try {
+      const doc = await api.trade.convert(id);
+      await load();
+      setSelectedId(doc.id);
+      await loadDetail(doc.id);
     } catch (r) {
       setError(errorMessage(r));
     } finally {
@@ -757,9 +788,12 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
       lines.reduce((sum, l) => {
         const q = Number(l.quantity.replace(",", "."));
         const p = Number(l.unit_price.replace(",", "."));
-        return sum + (Number.isFinite(q) && Number.isFinite(p) ? q * p : 0);
-      }, 0),
-    [lines],
+        const d = Number(l.discount.replace(",", ".")) || 0;
+        const net = Number.isFinite(q) && Number.isFinite(p) ? Math.max(0, q * p - d) : 0;
+        return sum + (Number.isFinite(q) && Number.isFinite(p) ? net : 0);
+      }, 0) *
+      (1 + (Number(tvaRate.replace(",", ".")) || 0)),
+    [lines, tvaRate],
   );
 
   const docStats = useMemo(() => {
@@ -779,9 +813,13 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
         <div className="page-heading">
           <h1>{title}</h1>
           <p>
-            {isPurchase
-              ? "Réceptions fournisseurs et entrées de stock"
-              : "Livraisons clients et sorties de stock"}
+            {isQuote
+              ? "Devis clients — engagement avant validation"
+              : isOrder
+                ? "Bons de commande fournisseurs — réception en attente"
+                : isPurchase
+                  ? "Réceptions fournisseurs et entrées de stock"
+                  : "Livraisons clients et sorties de stock"}
           </p>
         </div>
         <div className="page-spacer" />
@@ -928,18 +966,20 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                   </td>
                   <td className="actions">
                     <div className="row-actions">
-                      {canManage && doc.status === "draft" && (
-                        <button
-                          type="button"
-                          className="icon-action success"
-                          title="Valider"
-                          aria-label="Valider"
-                          disabled={busy}
-                          onClick={() => void validateDoc(doc.id)}
-                        >
-                          <CheckCircle2 size={16} />
-                        </button>
-                      )}
+                      {canManage &&
+                        doc.status === "draft" &&
+                        (doc.kind === "sale" || doc.kind === "purchase") && (
+                          <button
+                            type="button"
+                            className="icon-action success"
+                            title="Valider"
+                            aria-label="Valider"
+                            disabled={busy}
+                            onClick={() => void validateDoc(doc.id)}
+                          >
+                            <CheckCircle2 size={16} />
+                          </button>
+                        )}
                       {canManage && doc.status === "draft" && (
                         <button
                           type="button"
@@ -954,18 +994,35 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                           <Pencil size={16} />
                         </button>
                       )}
-                      {doc.status !== "cancelled" && (
-                        <button
-                          type="button"
-                          className="icon-action"
-                          title="Paiements"
-                          aria-label="Paiements"
-                          disabled={busy}
-                          onClick={() => void openPayments(doc)}
-                        >
-                          <Wallet size={16} />
-                        </button>
-                      )}
+                      {canManage &&
+                        doc.status === "draft" &&
+                        (doc.kind === "quote" || doc.kind === "purchase_order") && (
+                          <button
+                            type="button"
+                            className="icon-action"
+                            title={
+                              doc.kind === "quote" ? "Convertir en vente" : "Convertir en achat"
+                            }
+                            aria-label="Convertir"
+                            disabled={busy}
+                            onClick={() => void convertDoc(doc.id)}
+                          >
+                            <ArrowRightLeft size={16} />
+                          </button>
+                        )}
+                      {(doc.kind === "sale" || doc.kind === "purchase") &&
+                        doc.status !== "cancelled" && (
+                          <button
+                            type="button"
+                            className="icon-action"
+                            title="Paiements"
+                            aria-label="Paiements"
+                            disabled={busy}
+                            onClick={() => void openPayments(doc)}
+                          >
+                            <Wallet size={16} />
+                          </button>
+                        )}
                       {canManage && doc.status === "validated" && doc.is_return !== 1 && (
                         <button
                           type="button"
@@ -1081,26 +1138,40 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
               >
                 <FileDown size={16} /> PDF
               </button>
-              {canManage && selected.status === "draft" && (
-                <>
-                  <button
-                    type="button"
-                    className="primary with-icon"
-                    disabled={busy}
-                    onClick={() => void validateDoc(selected.id)}
-                  >
-                    <CheckCircle2 size={16} /> Valider
-                  </button>
+              {canManage &&
+                selected.status === "draft" &&
+                (selected.kind === "sale" || selected.kind === "purchase") && (
+                  <>
+                    <button
+                      type="button"
+                      className="primary with-icon"
+                      disabled={busy}
+                      onClick={() => void validateDoc(selected.id)}
+                    >
+                      <CheckCircle2 size={16} /> Valider
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary with-icon"
+                      disabled={busy}
+                      onClick={() => void cancelDoc(selected.id)}
+                    >
+                      <XCircle size={16} /> Annuler
+                    </button>
+                  </>
+                )}
+              {canManage &&
+                selected.status === "draft" &&
+                (selected.kind === "quote" || selected.kind === "purchase_order") && (
                   <button
                     type="button"
                     className="secondary with-icon"
                     disabled={busy}
-                    onClick={() => void cancelDoc(selected.id)}
+                    onClick={() => void convertDoc(selected.id)}
                   >
-                    <XCircle size={16} /> Annuler
+                    <ArrowRightLeft size={16} /> Convertir
                   </button>
-                </>
-              )}
+                )}
               {canManage && selected.status === "validated" && selected.is_return !== 1 && (
                 <button
                   type="button"
@@ -1326,6 +1397,17 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                 <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
               </label>
 
+              <label>
+                <span>TVA (%)</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={tvaRate}
+                  onChange={(e) => setTvaRate(e.target.value)}
+                />
+              </label>
+
               <div className="service-preview" style={{ gridColumn: "1 / -1" }}>
                 <strong>Lignes</strong>
                 {lines.map((line, index) => {
@@ -1444,6 +1526,16 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                           step="any"
                           value={line.unit_price}
                           onChange={(e) => updateLine(index, { unit_price: e.target.value })}
+                        />
+                      </label>
+                      <label>
+                        <span>Remise (Ar)</span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={line.discount}
+                          onChange={(e) => updateLine(index, { discount: e.target.value })}
                         />
                       </label>
                       <button
