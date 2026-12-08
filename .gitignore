@@ -8,3 +8,5 @@ out/
 *.db-shm
 *.db-wal
 .env
+test-results/
+playwright-report/

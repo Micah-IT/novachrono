@@ -18,6 +18,7 @@
     "db:clear": "node scripts/clear-db.mjs",
     "db:backup": "node scripts/backup-db.mjs",
     "test": "node --test tests",
+    "test:e2e": "playwright test",
     "dist": "npm run build && electron-builder --win"
   },
   "dependencies": {
@@ -27,6 +28,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
