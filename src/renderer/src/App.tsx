@@ -79,6 +79,7 @@ const navGroups: NavGroup[] = [
     label: "Accueil",
     items: [
       { key: "dashboard", label: "Tableau de bord", permission: "dashboard.view" },
+      { key: "margins", label: "Marges", permission: "reports.view" },
       { key: "cash", label: "Caisse / Journée", permission: "cash.view" },
     ],
   },
@@ -129,10 +130,6 @@ const navGroups: NavGroup[] = [
       { key: "packaging", label: "Types de conditionnement", permission: "references.view" },
       { key: "stockLocations", label: "Emplacements", permission: "references.view" },
     ],
-  },
-  {
-    label: "Rapports",
-    items: [{ key: "margins", label: "Marges", permission: "reports.view" }],
   },
   {
     label: "Système",
