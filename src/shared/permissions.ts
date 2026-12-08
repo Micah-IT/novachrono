@@ -7,6 +7,7 @@
 
 export type Permission =
   | "dashboard.view"
+  | "reports.view"
   | "cash.view"
   | "cash.manage"
   | "sales.view"
@@ -53,6 +54,11 @@ export const PERMISSION_GROUPS: PermissionGroup[] = [
     key: "dashboard",
     label: "Tableau de bord",
     options: [{ key: "dashboard.view", label: "Consulter" }],
+  },
+  {
+    key: "reports",
+    label: "Rapports",
+    options: [{ key: "reports.view", label: "Consulter" }],
   },
   {
     key: "cash",

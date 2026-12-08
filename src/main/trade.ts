@@ -605,6 +605,7 @@ export function updateTradeDocument(
 }
 
 interface StoredTradeLine {
+  id: number;
   article_id: number;
   packaging_id: number | null;
   quantity: number;
@@ -691,6 +692,7 @@ export function validateTradeDocument(db: DatabaseSync, id: number): TradeDocume
           lot_locked: line.reference_locked === 1,
           note: groupNote,
           occurred_at: occurredAt,
+          trade_line_id: line.id,
         });
       } else {
         const lineCost =
@@ -706,6 +708,7 @@ export function validateTradeDocument(db: DatabaseSync, id: number): TradeDocume
           reference: line.reference ?? doc.reference,
           note: groupNote,
           occurred_at: occurredAt,
+          trade_line_id: line.id,
         });
       }
     }

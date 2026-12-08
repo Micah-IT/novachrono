@@ -27,6 +27,7 @@ import { createManualBackup, listBackups, restoreBackup } from "./backup";
 import { getDashboard } from "./dashboard";
 import { getDatabasePaths, getDb } from "./db";
 import { domainError, normalizeError } from "./errors";
+import { getMarginReport } from "./reports";
 import { repository } from "./repository";
 import { forgetPersistedSession, rememberCurrentSession } from "./session";
 
@@ -359,6 +360,11 @@ export function registerIpc(): void {
 
   // --- Tableau de bord --------------------------------------------------
   handle("dashboard:get", () => getDashboard(getDb()), { permission: "dashboard.view" });
+
+  // --- Rapports ---------------------------------------------------------
+  handle("reports:margin", (_event, query) => getMarginReport(getDb(), query as never), {
+    permission: "reports.view",
+  });
 
   // --- Sauvegardes ------------------------------------------------------
   handle("backup:list", () => listBackups(), { permission: "backups.view" });

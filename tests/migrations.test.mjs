@@ -91,6 +91,7 @@ test("ancienne base : donnÃ©es conservÃ©es, kind migrÃ© vers stockable", (
       "auth-sessions",
       "commercial-documents-quotes",
       "trade-line-and-global-discounts",
+      "trade-line-cost-link",
     ]);
     assert.equal(backupLabel, "pre-migration");
 
@@ -118,7 +119,7 @@ test("base dÃ©jÃ  migrÃ©e : aucune perte, versions enregistrÃ©es une foi
     ).run("Couverture");
 
     const first = migrate(db, { schema: SCHEMA, backup: () => "backup.db" });
-    assert.equal(first.applied.length, 23);
+    assert.equal(first.applied.length, 24);
     const row = db.prepare("SELECT * FROM articles WHERE name = 'Couverture'").get();
     assert.equal(row.stockable, 1);
     assert.equal(row.unit_price, 100);
@@ -132,9 +133,9 @@ test("base dÃ©jÃ  migrÃ©e : aucune perte, versions enregistrÃ©es une foi
 test("base neuve : contraintes de consommation actives", () => {
   withDb((db) => {
     const first = migrate(db, { schema: SCHEMA });
-    assert.equal(first.applied.length, 23);
+    assert.equal(first.applied.length, 24);
     assert.equal(first.backupPath, null);
-    assert.equal(count(db, "schema_migrations"), 23);
+    assert.equal(count(db, "schema_migrations"), 24);
     assert.equal(columns(db, "articles").has("kind"), false);
     assert.equal(columns(db, "article_consumptions").has("consumed_packaging_id"), true);
     assert.equal(columns(db, "stock_movements").has("service_quantity"), true);
@@ -241,6 +242,7 @@ test("migration 3 : conditionnement ajoutÃ© sur une base existante", () => {
       "auth-sessions",
       "commercial-documents-quotes",
       "trade-line-and-global-discounts",
+      "trade-line-cost-link",
     ]);
     assert.equal(columns(db, "article_consumptions").has("consumed_packaging_id"), true);
     assert.equal(columns(db, "stock_layers").has("remaining_base"), true);
@@ -393,6 +395,7 @@ test("migration 5 : rÃ©fÃ©rence des lots ajoutÃ©e sur une base v4", () => 
       "auth-sessions",
       "commercial-documents-quotes",
       "trade-line-and-global-discounts",
+      "trade-line-cost-link",
     ]);
     assert.equal(columns(db, "stock_movements").has("reference_locked"), true);
     assert.equal(columns(db, "stock_layers").has("reference"), true);
@@ -443,6 +446,7 @@ test("migration 11 : mouvement d'achat futur recalÃ© sur la validation", () =>
       "auth-sessions",
       "commercial-documents-quotes",
       "trade-line-and-global-discounts",
+      "trade-line-cost-link",
     ]);
     const movement = db.prepare("SELECT occurred_at FROM stock_movements WHERE id = 1").get();
     assert.equal(movement.occurred_at, "2026-12-04 03:00:00");
@@ -500,6 +504,7 @@ test("migration 12 : prix de vente ajoutÃ© aux conditionnements existants", ()
       "auth-sessions",
       "commercial-documents-quotes",
       "trade-line-and-global-discounts",
+      "trade-line-cost-link",
     ]);
     assert.equal(columns(db, "article_packaging").has("unit_price"), true);
     assert.equal(columns(db, "lot_sale_prices").has("unit_price"), true);

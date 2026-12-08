@@ -56,9 +56,9 @@ déconnecte.
 
 Une permission se lit `module.action` : `view` pour consulter, `manage` pour
 créer / modifier / supprimer. Accorder `manage` accorde automatiquement `view`.
-Les modules sont : Tableau de bord, Caisse, Ventes, Achats, Dépenses, Tiers,
-Prix des lots, Stock, Inventaire, Catalogue, Références, Entreprise, Journal
-d'audit, Sauvegardes, Utilisateurs et Rôles.
+Les modules sont : Tableau de bord, Rapports, Caisse, Ventes, Achats, Dépenses,
+Tiers, Prix des lots, Stock, Inventaire, Catalogue, Références, Entreprise,
+Journal d'audit, Sauvegardes, Utilisateurs et Rôles.
 
 Rôles fournis au démarrage :
 
@@ -196,6 +196,30 @@ modification/suppression qui rendrait le disponible négatif est refusé et rien
 n'est changé. Les niveaux affichent la quantité en unité de base, la valeur FIFO
 restante et une alerte lorsque le seuil minimum est atteint.
 
+## Rapports de marge
+
+**Rapports > Marges** calcule la marge brute réelle des ventes validées à partir
+du coût FIFO effectivement sorti :
+
+- **CA HT** : total de la ligne net de sa remise, moins sa part de la remise
+  globale répartie au prorata du sous-total de la vente. La TVA n'est pas incluse.
+- **Coût FIFO** : somme des couches consommées par chaque ligne de vente. Chaque
+  mouvement de sortie est relié à sa ligne commerciale (`trade_line_id`), donc le
+  coût reste exact même après un découpage automatique en plusieurs lots.
+- **Marge** = CA HT − coût FIFO ; le **taux de marge** est la marge divisée par le
+  CA HT.
+
+Le rapport se filtre par période, client et emplacement, et se regroupe par
+article, client, jour ou mois. Les totaux sont affichés en pied de tableau et le
+résultat peut être exporté en CSV.
+
+Les avoirs clients de la période sont signalés mais **non déduits** : leur coût
+d'origine n'est pas conservé, les soustraire fausserait la marge. De même, une
+vente antérieure au suivi des marges (sans coût FIFO lié) est isolée dans un
+bandeau et comptée avec une marge nulle plutôt que d'être ignorée en silence. La
+permission `reports.view` est accordée par défaut aux rôles Administrateur et
+Gestionnaire.
+
 ## Sauvegarder / vider la base
 
 ```powershell
@@ -231,7 +255,8 @@ refus du stock négatif), les prix par lot et le découpage automatique d'une
 vente FIFO multi-lots, ainsi que l'authentification (premier administrateur,
 hachage, connexion, rôles par défaut, permissions et garde-fous). Ils couvrent
 aussi les dépenses (catégories, validation, verrouillage de caisse et totaux du
-tableau de bord).
+tableau de bord), ainsi que les rapports de marge (coût FIFO multi-lots, remise
+globale, regroupements, filtres, avoirs exclus et lignes sans coût signalées).
 
 ## Build Windows
 

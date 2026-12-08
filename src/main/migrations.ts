@@ -618,6 +618,25 @@ const migrations: Migration[] = [
       }
     },
   },
+  {
+    version: 24,
+    name: "trade-line-cost-link",
+    up: (db) => {
+      const columns = tableColumns(db, "stock_movements");
+      if (columns.size === 0) {
+        // Base partielle (tests) : le journal de stock n'existe pas encore.
+        return;
+      }
+      if (!columns.has("trade_line_id")) {
+        db.exec(
+          "ALTER TABLE stock_movements ADD COLUMN trade_line_id INTEGER REFERENCES trade_lines(id) ON DELETE SET NULL",
+        );
+      }
+      db.exec(
+        "CREATE INDEX IF NOT EXISTS idx_movements_trade_line ON stock_movements(trade_line_id)",
+      );
+    },
+  },
 ];
 
 export function migrate(db: DatabaseSync, options: MigrateOptions): MigrateResult {

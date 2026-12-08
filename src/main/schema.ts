@@ -82,7 +82,10 @@ CREATE TABLE IF NOT EXISTS stock_movements (
   note TEXT,
   group_id TEXT,
   service_article_id INTEGER REFERENCES articles(id) ON DELETE SET NULL,
-  service_quantity REAL
+  service_quantity REAL,
+  -- Ligne commerciale à l'origine du mouvement : sert au calcul du coût FIFO
+  -- réel (marge) sans dépendre du libellé de la note.
+  trade_line_id INTEGER REFERENCES trade_lines(id) ON DELETE SET NULL
 );
 
 CREATE TABLE IF NOT EXISTS stock_layers (

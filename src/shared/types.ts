@@ -79,6 +79,8 @@ export interface StockMovement {
   group_id: string | null;
   service_article_id: number | null;
   service_quantity: number | null;
+  /** Ligne commerciale source (vente/achat/retour), pour le calcul de marge. */
+  trade_line_id: number | null;
 }
 
 export interface StockMovementView extends StockMovement {
@@ -168,6 +170,8 @@ export interface StockEntryInput {
   reference?: string | null;
   note?: string | null;
   occurred_at?: string | null;
+  /** Renseigné par les documents commerciaux, jamais par l'écran Stock. */
+  trade_line_id?: number | null;
 }
 
 export interface StockIssueInput {
@@ -180,6 +184,8 @@ export interface StockIssueInput {
   lot_locked?: boolean;
   note?: string | null;
   occurred_at?: string | null;
+  /** Renseigné par les documents commerciaux, jamais par l'écran Stock. */
+  trade_line_id?: number | null;
 }
 
 export interface StockTransferInput {
@@ -608,6 +614,57 @@ export interface DashboardApi {
   get(): Promise<DashboardData>;
 }
 
+export type MarginGroupBy = "article" | "partner" | "day" | "month";
+
+export interface MarginReportQuery {
+  from: string;
+  to: string;
+  group_by: MarginGroupBy;
+  /** Filtre optionnel sur un client (fiche partenaire). */
+  partner_id?: number | null;
+  /** Filtre optionnel sur un emplacement de stock. */
+  location_id?: number | null;
+}
+
+export interface MarginReportRow {
+  key: string;
+  label: string;
+  quantity_base: number;
+  revenue: number;
+  cost: number;
+  margin: number;
+  /** Marge / CA HT ; null si le CA est nul. */
+  margin_rate: number | null;
+  document_count: number;
+}
+
+export interface MarginReportTotals {
+  quantity_base: number;
+  revenue: number;
+  cost: number;
+  margin: number;
+  margin_rate: number | null;
+  document_count: number;
+  line_count: number;
+  /** CA dont le coût FIFO n'est pas connu (ventes antérieures au suivi). */
+  uncosted_revenue: number;
+  uncosted_line_count: number;
+}
+
+export interface MarginReport {
+  from: string;
+  to: string;
+  group_by: MarginGroupBy;
+  rows: MarginReportRow[];
+  totals: MarginReportTotals;
+  /** Avoirs de la période, affichés à part (non déduits du coût FIFO). */
+  returns: { revenue: number; document_count: number };
+}
+
+export interface ReportsApi {
+  margin(query: MarginReportQuery): Promise<MarginReport>;
+}
+
 export interface BackupEntry {
   name: string;
   size: number;
@@ -871,6 +928,7 @@ export interface Api {
   pdf: PdfApi;
   audit: AuditApi;
   dashboard: DashboardApi;
+  reports: ReportsApi;
   backup: BackupApi;
   cash: CashApi;
   company: CompanyApi;

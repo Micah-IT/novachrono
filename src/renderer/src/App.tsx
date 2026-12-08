@@ -26,6 +26,7 @@ import DashboardPage from "./components/DashboardPage";
 import InventoryPage from "./components/InventoryPage";
 import LoginPage from "./components/LoginPage";
 import LotPricesPage from "./components/LotPricesPage";
+import MarginReportPage from "./components/MarginReportPage";
 import PartnersPage from "./components/PartnersPage";
 import RolesPage from "./components/RolesPage";
 import StockPage from "./components/StockPage";
@@ -35,6 +36,7 @@ import UsersPage from "./components/UsersPage";
 
 type PageKey =
   | "dashboard"
+  | "margins"
   | "cash"
   | "expenses"
   | "expenseCategories"
@@ -127,6 +129,10 @@ const navGroups: NavGroup[] = [
       { key: "packaging", label: "Types de conditionnement", permission: "references.view" },
       { key: "stockLocations", label: "Emplacements", permission: "references.view" },
     ],
+  },
+  {
+    label: "Rapports",
+    items: [{ key: "margins", label: "Marges", permission: "reports.view" }],
   },
   {
     label: "Système",
@@ -222,6 +228,9 @@ export default function App() {
     }
     if (current === "cash") {
       return <CashPage key={current} />;
+    }
+    if (current === "margins") {
+      return <MarginReportPage key={current} />;
     }
     if (current === "expenses") {
       return (

@@ -54,6 +54,7 @@ interface MovementInput {
   service_article_id?: number | null;
   service_quantity?: number | null;
   occurred_at?: string | null;
+  trade_line_id?: number | null;
 }
 
 export interface StockAllocation {
@@ -149,8 +150,9 @@ function insertMovement(db: DatabaseSync, input: MovementInput): StockMovement {
       `INSERT INTO stock_movements (
         occurred_at, kind, article_id, location_id, related_location_id,
         quantity_base, unit_cost_base, total_cost, packaging_id, input_quantity,
-        reference, reference_locked, note, group_id, service_article_id, service_quantity
-      ) VALUES (COALESCE(?, datetime('now')), ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        reference, reference_locked, note, group_id, service_article_id, service_quantity,
+        trade_line_id
+      ) VALUES (COALESCE(?, datetime('now')), ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     )
     .run(
       input.occurred_at ?? null,
@@ -173,6 +175,7 @@ function insertMovement(db: DatabaseSync, input: MovementInput): StockMovement {
       input.service_quantity === undefined || input.service_quantity === null
         ? null
         : roundQuantity(input.service_quantity),
+      input.trade_line_id ?? null,
     );
 
   return db
@@ -473,6 +476,7 @@ export function receiveStock(db: DatabaseSync, input: StockEntryInput): StockMov
       reference_locked: 0,
       note: input.note,
       occurred_at: normalizeOccurredAt(input.occurred_at) ?? nowTimestamp(),
+      trade_line_id: input.trade_line_id ?? null,
     });
 
     rebuildStockState(db);
@@ -503,6 +507,7 @@ export function issueStock(db: DatabaseSync, input: StockIssueInput): StockMovem
       reference_locked: locked ? 1 : 0,
       note: input.note,
       occurred_at: normalizeOccurredAt(input.occurred_at) ?? nowTimestamp(),
+      trade_line_id: input.trade_line_id ?? null,
     });
 
     rebuildStockState(db);

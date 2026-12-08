@@ -33,6 +33,7 @@ import type {
   LoginInput,
   LotSalePrice,
   LotSalePriceView,
+  MarginReport,
   NewArticle,
   NewArticleConsumption,
   NewArticlePackaging,
@@ -181,6 +182,9 @@ const api: Api = {
   },
   dashboard: {
     get: () => ipcRenderer.invoke("dashboard:get") as Promise<DashboardData>,
+  },
+  reports: {
+    margin: (query) => ipcRenderer.invoke("reports:margin", query) as Promise<MarginReport>,
   },
   backup: {
     list: () => ipcRenderer.invoke("backup:list") as Promise<BackupEntry[]>,

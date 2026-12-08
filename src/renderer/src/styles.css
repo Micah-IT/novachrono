@@ -3299,3 +3299,45 @@ td.empty {
     padding: 20px;
   }
 }
+
+/* ---------- Rapports de marge ---------- */
+.report-filters {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 18px;
+  overflow: visible;
+}
+
+.report-filters .form-field {
+  min-width: 145px;
+}
+
+.report-filters .form-field select {
+  min-width: 170px;
+}
+
+.report-filters-actions {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.margin-page .card .table-scroll {
+  max-height: 100%;
+}
+
+@media (max-width: 760px) {
+  .report-filters-actions {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .report-filters-actions button {
+    width: 100%;
+    justify-content: center;
+  }
+}
