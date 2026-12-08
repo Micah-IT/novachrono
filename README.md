@@ -112,11 +112,11 @@ l'historique.
 
 ## Dépenses
 
-La page **Commerce > Dépenses** enregistre les sorties d'exploitation : date,
-catégorie, montant, mode de paiement (espèces, mobile money, virement, chèque,
-autre), bénéficiaire, référence et note. Les catégories se gèrent librement dans
-**Commerce > Catégories de dépenses** ; une catégorie encore utilisée ne peut pas
-être supprimée.
+La page **Dépenses** (groupe éponyme) enregistre les sorties d'exploitation :
+date, catégorie, montant, mode de paiement (espèces, mobile money, virement,
+chèque, autre), bénéficiaire, référence et note. Les catégories se gèrent
+librement dans **Dépenses > Catégories de dépenses** ; une catégorie encore
+utilisée ne peut pas être supprimée.
 
 Une dépense réglée **en espèces** suit la règle de la caisse : elle doit être
 datée de la journée ouverte et devient définitive dès que cette journée est

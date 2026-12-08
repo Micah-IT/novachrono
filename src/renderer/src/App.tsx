@@ -89,6 +89,11 @@ const navGroups: NavGroup[] = [
     items: [
       { key: "purchases", label: "Achats", permission: "purchases.view" },
       { key: "purchaseOrders", label: "Bons de commande", permission: "purchases.view" },
+    ],
+  },
+  {
+    label: "Dépenses",
+    items: [
       { key: "expenses", label: "Dépenses", permission: "expenses.view" },
       { key: "expenseCategories", label: "Catégories de dépenses", permission: "expenses.view" },
     ],
