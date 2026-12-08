@@ -744,8 +744,9 @@ export const repository = {
     statement: (id: number) => {
       const partner = getById<Partner>("partners", id);
       const documents = all<import("../shared/types").PartnerStatementLine>(
-        `SELECT id, reference, kind, is_return, status, date, total_amount, paid_amount,
-                ROUND(total_amount - paid_amount, 2) AS balance, payment_status
+        `SELECT id, reference, kind, is_return, status, date, total_amount, tva_rate, paid_amount,
+                ROUND(total_amount * (1 + COALESCE(tva_rate, 0) / 100.0) - paid_amount, 2) AS balance,
+                payment_status
          FROM trade_documents
          WHERE partner_id = ? AND status <> 'cancelled'
          ORDER BY date DESC, id DESC`,
@@ -753,12 +754,13 @@ export const repository = {
       ).map((d) => ({ ...d, is_return: (d.is_return ? 1 : 0) as 0 | 1 }));
       const totals = documents.reduce(
         (acc, d) => {
-          const bal = Number(d.total_amount) - Number(d.paid_amount);
+          const ttc = Number(d.total_amount) * (1 + (Number(d.tva_rate) || 0) / 100);
+          const bal = Number(d.balance);
           if (d.kind === "sale") {
-            acc.sales_total += Number(d.total_amount) || 0;
+            acc.sales_total += ttc;
             acc.balance += d.is_return === 1 ? -bal : bal;
           } else {
-            acc.purchases_total += Number(d.total_amount) || 0;
+            acc.purchases_total += ttc;
             acc.balance += d.is_return === 1 ? bal : -bal;
           }
           acc.paid += Number(d.paid_amount) || 0;

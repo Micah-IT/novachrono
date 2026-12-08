@@ -1547,6 +1547,43 @@ td.empty {
   font-size: 13px;
 }
 
+.trade-totals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.trade-totals > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #ffffff;
+  font-size: 13px;
+}
+
+.trade-totals span {
+  color: #6b7280;
+}
+
+.trade-totals .total {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+}
+
+.trade-totals .total strong {
+  font-size: 15px;
+}
+
+@media (max-width: 900px) {
+  .trade-totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .service-line {
   display: flex;
   justify-content: space-between;
@@ -1908,6 +1945,26 @@ td.num.bad {
     border: 2px solid #111827;
   }
 
+  .print-totals {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .print-totals > div:not(.print-total) {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    font-size: 11px;
+  }
+
+  .print-totals > div:not(.print-total) span {
+    color: #4b5563;
+    font-size: 10px;
+    font-weight: 700;
+  }
+
   .print-total strong {
     font-size: 16px;
   }
@@ -1945,7 +2002,7 @@ td.num.bad {
 
 .trade-line-grid {
   display: grid;
-  grid-template-columns: 2.6fr 1.3fr 1.3fr 0.7fr 0.9fr 0.8fr auto;
+  grid-template-columns: 2.4fr 1.2fr 1.2fr 0.6fr 0.9fr 0.7fr 0.8fr auto;
   gap: 8px;
   align-items: end;
 }
@@ -2539,6 +2596,13 @@ td.num.bad {
 .money-strong {
   color: var(--text);
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.money-muted {
+  display: block;
+  color: #6b7280;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
 

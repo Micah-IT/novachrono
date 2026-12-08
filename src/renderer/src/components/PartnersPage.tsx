@@ -47,6 +47,11 @@ function round2(n: number) {
   return Math.round((Number(n) || 0) * 100) / 100;
 }
 
+/** Montant TTC d'un document : net HT majoré de la TVA documentaire. */
+function ttcOf(doc: { total_amount: number; tva_rate: number }) {
+  return round2(doc.total_amount * (1 + (Number(doc.tva_rate) || 0) / 100));
+}
+
 function today() {
   return new Date().toISOString().slice(0, 10);
 }
@@ -251,7 +256,12 @@ export default function PartnersPage() {
                           {STATUS_LABEL[d.status] ?? d.status}
                         </span>
                       </td>
-                      <td className="num">{fmtMoney(d.total_amount)}</td>
+                      <td className="num">
+                        <span className="money-strong">{fmtMoney(ttcOf(d))}</span>
+                        {d.tva_rate > 0 && (
+                          <span className="money-muted">HT {fmtMoney(d.total_amount)}</span>
+                        )}
+                      </td>
                       <td className="num">{fmtMoney(d.paid_amount)}</td>
                       <td className={`num${d.balance !== 0 ? " statement-due" : ""}`}>
                         <span className="statement-due-cell">
@@ -299,7 +309,7 @@ export default function PartnersPage() {
                 </div>
                 <div>
                   <span>Total</span>
-                  <strong>{fmtMoney(payDoc.total_amount)}</strong>
+                  <strong>{fmtMoney(ttcOf(payDoc))}</strong>
                 </div>
                 <div>
                   <span>Payé</span>

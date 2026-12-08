@@ -597,6 +597,27 @@ const migrations: Migration[] = [
       db.exec("CREATE INDEX IF NOT EXISTS idx_trade_lines_article ON trade_lines(article_id)");
     },
   },
+  {
+    version: 23,
+    name: "trade-line-and-global-discounts",
+    up: (db) => {
+      if (tableColumns(db, "trade_documents").size === 0) {
+        // Base partielle (tests) : aucun document commercial n'existe encore.
+        return;
+      }
+      const tradeColumns = tableColumns(db, "trade_documents");
+      if (!tradeColumns.has("discount_rate")) {
+        db.exec("ALTER TABLE trade_documents ADD COLUMN discount_rate REAL NOT NULL DEFAULT 0");
+      }
+      if (!tradeColumns.has("discount_amount")) {
+        db.exec("ALTER TABLE trade_documents ADD COLUMN discount_amount REAL NOT NULL DEFAULT 0");
+      }
+      const lineColumns = tableColumns(db, "trade_lines");
+      if (lineColumns.size > 0 && !lineColumns.has("discount_rate")) {
+        db.exec("ALTER TABLE trade_lines ADD COLUMN discount_rate REAL NOT NULL DEFAULT 0");
+      }
+    },
+  },
 ];
 
 export function migrate(db: DatabaseSync, options: MigrateOptions): MigrateResult {

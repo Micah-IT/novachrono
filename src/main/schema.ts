@@ -195,7 +195,9 @@ CREATE TABLE IF NOT EXISTS trade_documents (
   cancelled_at TEXT,
   is_return INTEGER NOT NULL DEFAULT 0 CHECK (is_return IN (0, 1)),
   source_document_id INTEGER REFERENCES trade_documents(id) ON DELETE SET NULL,
-  tva_rate REAL NOT NULL DEFAULT 0
+  tva_rate REAL NOT NULL DEFAULT 0,
+  discount_rate REAL NOT NULL DEFAULT 0,
+  discount_amount REAL NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS trade_lines (
@@ -207,6 +209,7 @@ CREATE TABLE IF NOT EXISTS trade_lines (
   unit_price REAL NOT NULL DEFAULT 0 CHECK (unit_price >= 0),
   line_total REAL NOT NULL DEFAULT 0 CHECK (line_total >= 0),
   discount_amount REAL NOT NULL DEFAULT 0,
+  discount_rate REAL NOT NULL DEFAULT 0,
   reference TEXT,
   reference_locked INTEGER NOT NULL DEFAULT 0 CHECK (reference_locked IN (0, 1)),
   note TEXT

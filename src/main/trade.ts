@@ -106,6 +106,37 @@ function assertLocation(db: DatabaseSync, locationId: number): void {
   if (!row) throw new Error("Emplacement introuvable.");
 }
 
+function normalizeDiscountRate(value: number | null | undefined, label: string): number {
+  const rate = roundQuantity(Number(value ?? 0));
+  if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
+    throw new Error(`${label} doit être comprise entre 0 et 100 %.`);
+  }
+  return rate;
+}
+
+function normalizeDiscountAmount(value: number | null | undefined, label: string): number {
+  const amount = roundQuantity(Number(value ?? 0));
+  if (!Number.isFinite(amount) || amount < 0) {
+    throw new Error(`${label} ne peut pas être négative.`);
+  }
+  return amount;
+}
+
+/** Remise effective : pourcentage puis montant fixe, plafonnée au montant brut. */
+function effectiveDiscount(gross: number, rate: number, amount: number): number {
+  const base = Math.max(0, gross);
+  const value = (base * Math.max(0, rate)) / 100 + Math.max(0, amount);
+  return roundQuantity(Math.min(base, value));
+}
+
+function normalizeTvaRate(value: number | null | undefined): number {
+  const rate = roundQuantity(Number(value ?? 0));
+  if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
+    throw new Error("Le taux de TVA doit être compris entre 0 et 100 %.");
+  }
+  return rate;
+}
+
 interface NormalizedTradeLine {
   article_id: number;
   packaging_id: number | null;
@@ -113,6 +144,7 @@ interface NormalizedTradeLine {
   unit_price: number;
   line_total: number;
   discount_amount: number;
+  discount_rate: number;
   reference: string | null;
   reference_locked: 0 | 1;
   note: string | null;
@@ -140,10 +172,11 @@ function normalizeLines(
     if (!Number.isFinite(line.unit_price) || line.unit_price < 0) {
       throw new Error("Le prix unitaire doit être supérieur ou égal à 0.");
     }
-    const discount = roundQuantity(line.discount_amount ?? 0);
-    if (!Number.isFinite(discount) || discount < 0) {
-      throw new Error("La remise ne peut pas être négative.");
-    }
+    const discountRate = normalizeDiscountRate(
+      line.discount_rate,
+      "La remise en pourcentage de la ligne",
+    );
+    const discountAmount = normalizeDiscountAmount(line.discount_amount, "La remise de la ligne");
     if (line.packaging_id !== null && line.packaging_id !== undefined) {
       const pkg = db
         .prepare("SELECT article_id FROM article_packaging WHERE id = ?")
@@ -157,20 +190,39 @@ function normalizeLines(
     const unit_price = roundQuantity(line.unit_price);
     const reference = line.reference?.trim() || null;
     const reference_locked = line.lot_locked === true || reference !== null ? 1 : 0;
-    const lineTotal = roundQuantity(Math.max(0, quantity * unit_price - discount));
+    const gross = roundQuantity(quantity * unit_price);
+    const lineTotal = roundQuantity(
+      Math.max(0, gross - effectiveDiscount(gross, discountRate, discountAmount)),
+    );
     return {
       article_id: line.article_id,
       packaging_id: line.packaging_id ?? null,
       quantity,
       unit_price,
       line_total: lineTotal,
-      discount_amount: discount,
+      discount_amount: discountAmount,
+      discount_rate: discountRate,
       reference,
       reference_locked: reference_locked as 0 | 1,
       note: line.note?.trim() || null,
       base_quantity: toBaseQuantity(db, line.article_id, line.packaging_id ?? null, quantity),
     };
   });
+}
+
+function recalcDocumentTotal(db: DatabaseSync, documentId: number): void {
+  const row = db
+    .prepare(
+      "SELECT COALESCE(SUM(line_total), 0) AS subtotal FROM trade_lines WHERE document_id = ?",
+    )
+    .get(documentId) as { subtotal: number };
+  const doc = getDocument(db, documentId);
+  const subtotal = roundQuantity(Number(row.subtotal) || 0);
+  const discount = effectiveDiscount(subtotal, doc.discount_rate ?? 0, doc.discount_amount ?? 0);
+  db.prepare("UPDATE trade_documents SET total_amount = ? WHERE id = ?").run(
+    roundQuantity(Math.max(0, subtotal - discount)),
+    documentId,
+  );
 }
 
 function replaceLines(
@@ -180,10 +232,9 @@ function replaceLines(
 ) {
   db.prepare("DELETE FROM trade_lines WHERE document_id = ?").run(documentId);
   const insert = db.prepare(
-    `INSERT INTO trade_lines (document_id, article_id, packaging_id, quantity, unit_price, line_total, discount_amount, reference, reference_locked, note)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO trade_lines (document_id, article_id, packaging_id, quantity, unit_price, line_total, discount_amount, discount_rate, reference, reference_locked, note)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
-  let total = 0;
   for (const line of lines) {
     insert.run(
       documentId,
@@ -193,16 +244,13 @@ function replaceLines(
       line.unit_price,
       line.line_total,
       line.discount_amount,
+      line.discount_rate,
       line.reference,
       line.reference_locked,
       line.note,
     );
-    total += line.line_total;
   }
-  db.prepare("UPDATE trade_documents SET total_amount = ? WHERE id = ?").run(
-    roundQuantity(total),
-    documentId,
-  );
+  recalcDocumentTotal(db, documentId);
 }
 
 /**
@@ -284,13 +332,20 @@ function expandSaleLines(
         // (catalogue ou ajustement manuel de la ligne).
         const unit_price =
           explicitLotPrice(db, articleId, reference, line.packaging_id) ?? line.unit_price;
+        const gross = roundQuantity(quantity * unit_price);
+        // Une remise fixe saisie sur la ligne est répartie entre les lots
+        // au prorata de la quantité pour ne jamais la compter plusieurs fois.
+        const ratio = line.base_quantity > 0 ? quantityBase / line.base_quantity : 1;
+        const fixedDiscount = roundQuantity((line.discount_amount ?? 0) * ratio);
+        const discount = effectiveDiscount(gross, line.discount_rate ?? 0, fixedDiscount);
         splits.push({
           article_id: articleId,
           packaging_id: line.packaging_id,
           quantity,
           unit_price,
-          line_total: roundQuantity(quantity * unit_price),
-          discount_amount: line.discount_amount,
+          line_total: roundQuantity(Math.max(0, gross - discount)),
+          discount_amount: fixedDiscount,
+          discount_rate: line.discount_rate ?? 0,
           reference,
           reference_locked: 1,
           note: line.note,
@@ -407,14 +462,20 @@ function insertCommercialDraft(db: DatabaseSync, input: CreateTradeDocumentInput
     const note = input.note?.trim() || null;
     const contactName = normalizeContact(input.contact_name);
     const contactPhone = normalizeContact(input.contact_phone);
+    const tvaRate = normalizeTvaRate(input.tva_rate);
+    const discountRate = normalizeDiscountRate(
+      input.discount_rate,
+      "La remise globale en pourcentage",
+    );
+    const discountAmount = normalizeDiscountAmount(input.discount_amount, "La remise globale");
     const sourceId =
       typeof input.source_document_id === "number" && Number.isFinite(input.source_document_id)
         ? input.source_document_id
         : null;
     const info = db
       .prepare(
-        `INSERT INTO trade_documents (reference, kind, partner_id, contact_name, contact_phone, location_id, status, date, note, total_amount, is_return, source_document_id, tva_rate)
-         VALUES (?, ?, ?, ?, ?, ?, 'draft', ?, ?, 0, ?, ?, ?)`,
+        `INSERT INTO trade_documents (reference, kind, partner_id, contact_name, contact_phone, location_id, status, date, note, total_amount, is_return, source_document_id, tva_rate, discount_rate, discount_amount)
+         VALUES (?, ?, ?, ?, ?, ?, 'draft', ?, ?, 0, ?, ?, ?, ?, ?)`,
       )
       .run(
         reference,
@@ -427,7 +488,9 @@ function insertCommercialDraft(db: DatabaseSync, input: CreateTradeDocumentInput
         note,
         isReturn ? 1 : 0,
         sourceId,
-        input.tva_rate ?? 0,
+        tvaRate,
+        discountRate,
+        discountAmount,
       );
     const id = Number(info.lastInsertRowid);
     replaceLines(db, id, lines);
@@ -494,11 +557,32 @@ export function updateTradeDocument(
     const locationId = input.location_id ?? doc.location_id;
     const date = input.date ? normalizeDate(input.date) : doc.date;
     const note = input.note !== undefined ? input.note?.trim() || null : doc.note;
+    const tvaRate =
+      input.tva_rate !== undefined ? normalizeTvaRate(input.tva_rate) : (doc.tva_rate ?? 0);
+    const discountRate =
+      input.discount_rate !== undefined
+        ? normalizeDiscountRate(input.discount_rate, "La remise globale en pourcentage")
+        : (doc.discount_rate ?? 0);
+    const discountAmount =
+      input.discount_amount !== undefined
+        ? normalizeDiscountAmount(input.discount_amount, "La remise globale")
+        : (doc.discount_amount ?? 0);
     assertPartnerKind(db, partnerId, doc.kind);
     assertLocation(db, locationId);
     db.prepare(
-      "UPDATE trade_documents SET partner_id = ?, contact_name = ?, contact_phone = ?, location_id = ?, date = ?, note = ? WHERE id = ?",
-    ).run(partnerId, contactName, contactPhone, locationId, date, note, id);
+      "UPDATE trade_documents SET partner_id = ?, contact_name = ?, contact_phone = ?, location_id = ?, date = ?, note = ?, tva_rate = ?, discount_rate = ?, discount_amount = ? WHERE id = ?",
+    ).run(
+      partnerId,
+      contactName,
+      contactPhone,
+      locationId,
+      date,
+      note,
+      tvaRate,
+      discountRate,
+      discountAmount,
+      id,
+    );
     if (input.lines) {
       let lines = normalizeLines(db, input.lines, doc.kind);
       const isReturn = (doc as TradeDocument & { is_return?: number }).is_return === 1;
@@ -508,6 +592,8 @@ export function updateTradeDocument(
         lines = expandSaleLines(db, locationId, lines);
       }
       replaceLines(db, id, lines);
+    } else {
+      recalcDocumentTotal(db, id);
     }
     refreshDocumentPayment(db, id);
     const updated = getDocument(db, id);
@@ -525,6 +611,7 @@ interface StoredTradeLine {
   unit_price: number;
   line_total: number;
   discount_amount: number;
+  discount_rate: number;
   reference: string | null;
   reference_locked: 0 | 1;
   note: string | null;
@@ -586,6 +673,13 @@ export function validateTradeDocument(db: DatabaseSync, id: number): TradeDocume
       endOfDocumentDay.getTime() > Date.now()
         ? new Date().toISOString()
         : endOfDocumentDay.toISOString();
+    // La remise globale réduit aussi le coût d'entrée en stock (valeur HT).
+    const subtotal = roundQuantity(lines.reduce((sum, line) => sum + line.line_total, 0));
+    const globalDiscount = effectiveDiscount(
+      subtotal,
+      doc.discount_rate ?? 0,
+      doc.discount_amount ?? 0,
+    );
     for (const line of lines) {
       if (issuesStock) {
         issueStock(db, {
@@ -599,12 +693,16 @@ export function validateTradeDocument(db: DatabaseSync, id: number): TradeDocume
           occurred_at: occurredAt,
         });
       } else {
+        const lineCost =
+          subtotal > 0
+            ? roundQuantity(line.line_total - globalDiscount * (line.line_total / subtotal))
+            : 0;
         receiveStock(db, {
           article_id: line.article_id,
           location_id: doc.location_id,
           packaging_id: line.packaging_id,
           quantity: line.quantity,
-          total_cost: line.line_total,
+          total_cost: lineCost,
           reference: line.reference ?? doc.reference,
           note: groupNote,
           occurred_at: occurredAt,
@@ -664,7 +762,7 @@ export function addTradePayment(db: DatabaseSync, input: CreateTradePaymentInput
     const paidRow = db
       .prepare("SELECT COALESCE(SUM(amount), 0) AS paid FROM trade_payments WHERE document_id = ?")
       .get(input.document_id) as { paid: number };
-    const remaining = roundQuantity(doc.total_amount - (Number(paidRow.paid) || 0));
+    const remaining = roundQuantity(totalTtc(doc) - (Number(paidRow.paid) || 0));
     if (roundQuantity(input.amount) > remaining + 0.0001) {
       throw new Error(`Le montant dépasse le reste à payer (${remaining.toFixed(2)}).`);
     }
@@ -738,6 +836,9 @@ export function createReturnDraft(db: DatabaseSync, sourceId: number): TradeDocu
       location_id: source.location_id,
       date: new Date().toISOString().slice(0, 10),
       note: `Avoir/retour de ${source.reference}`,
+      tva_rate: source.tva_rate,
+      discount_rate: source.discount_rate,
+      discount_amount: source.discount_amount,
       is_return: true,
       source_document_id: source.id,
       lines: lines.map((line) => ({
@@ -746,6 +847,7 @@ export function createReturnDraft(db: DatabaseSync, sourceId: number): TradeDocu
         quantity: line.quantity,
         unit_price: line.unit_price,
         discount_amount: line.discount_amount,
+        discount_rate: line.discount_rate,
         reference: line.reference,
         lot_locked: line.reference_locked === 1,
         note: line.note,
@@ -778,12 +880,16 @@ export function convertTradeDocument(db: DatabaseSync, sourceId: number): TradeD
       location_id: source.location_id,
       date: source.date,
       note: source.note,
+      tva_rate: source.tva_rate,
+      discount_rate: source.discount_rate,
+      discount_amount: source.discount_amount,
       lines: lines.map((line) => ({
         article_id: line.article_id,
         packaging_id: line.packaging_id,
         quantity: line.quantity,
         unit_price: line.unit_price,
         discount_amount: line.discount_amount,
+        discount_rate: line.discount_rate,
         reference: line.reference,
         lot_locked: line.reference_locked === 1,
         note: line.note,

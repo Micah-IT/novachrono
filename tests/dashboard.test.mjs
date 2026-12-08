@@ -119,3 +119,19 @@ test("le tableau de bord ignore les brouillons et borne les périodes au mois", 
 
   db.close();
 });
+
+test("les restes à encaisser/payer incluent la TVA du document", () => {
+  const db = createDb();
+  seed(db);
+  db.prepare(
+    `UPDATE trade_documents SET tva_rate = 20, total_amount = 1000, paid_amount = 400 WHERE id = 1`,
+  ).run();
+
+  const data = getDashboard(db, "2026-12-04");
+  // 1 000 HT + 20 % − 400 payés = 800 restants.
+  assert.deepEqual(data.receivables, { total: 800, count: 1 });
+  // Le chiffre d'affaires reste exprimé en HT.
+  assert.deepEqual(data.sales_today, { total: 1000, count: 1 });
+
+  db.close();
+});

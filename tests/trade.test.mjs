@@ -474,15 +474,15 @@ test("un devis ne nécessite pas d'engagement de caisse et accepte une remise et
     partner_id: customerId,
     location_id: 1,
     date: TODAY,
-    tva_rate: 0.2,
+    tva_rate: 20,
     lines: [{ article_id: 1, packaging_id: null, quantity: 2, unit_price: 10, discount_amount: 2 }],
   });
 
   assert.equal(quote.kind, "quote");
   assert.equal(quote.status, "draft");
-  assert.equal(quote.tva_rate, 0.2);
+  assert.equal(quote.tva_rate, 20);
   assert.equal(quote.total_amount, 18);
-  assert.equal(Math.round(quote.total_amount * (1 + quote.tva_rate) * 100) / 100, 21.6);
+  assert.equal(Math.round(quote.total_amount * (1 + quote.tva_rate / 100) * 100) / 100, 21.6);
 
   // Un bon de commande (achat) est également possible sans caisse engagée.
   const order = createTradeDocument(db, {
@@ -535,5 +535,222 @@ test("un bon de commande se convertit en achat brouillon", () => {
   assert.equal(converted.kind, "purchase");
   assert.equal(converted.status, "draft");
   assert.equal(converted.source_document_id, order.id);
+  db.close();
+});
+
+test("les remises de ligne en pourcentage et en montant se cumulent", () => {
+  const db = createDb();
+  const customerId = addPartner(db, "customer", "Client");
+  const quote = createTradeDocument(db, {
+    kind: "quote",
+    partner_id: customerId,
+    location_id: 1,
+    date: TODAY,
+    lines: [
+      {
+        article_id: 1,
+        packaging_id: null,
+        quantity: 2,
+        unit_price: 100,
+        discount_rate: 10,
+        discount_amount: 5,
+      },
+    ],
+  });
+
+  // 2 × 100 = 200 ; remise 10 % (20) + 5 = 25 ; net 175.
+  assert.equal(quote.total_amount, 175);
+  const line = db.prepare("SELECT * FROM trade_lines WHERE document_id = ?").get(quote.id);
+  assert.equal(line.discount_rate, 10);
+  assert.equal(line.discount_amount, 5);
+  assert.equal(line.line_total, 175);
+  db.close();
+});
+
+test("une remise globale s'applique au sous-total et se combine à la TVA", () => {
+  const db = createDb();
+  const customerId = addPartner(db, "customer", "Client");
+  const quote = createTradeDocument(db, {
+    kind: "quote",
+    partner_id: customerId,
+    location_id: 1,
+    date: TODAY,
+    tva_rate: 20,
+    discount_rate: 10,
+    discount_amount: 5,
+    lines: [
+      { article_id: 1, packaging_id: null, quantity: 2, unit_price: 100 },
+      {
+        article_id: 1,
+        packaging_id: null,
+        quantity: 1,
+        unit_price: 50,
+        discount_rate: 10,
+      },
+    ],
+  });
+
+  // Ligne 1 : 200 ; ligne 2 : 45 ; sous-total 245.
+  // Remise globale : 10 % (24,5) + 5 = 29,5 ; net HT 215,5 ; TTC 258,6.
+  assert.equal(quote.discount_rate, 10);
+  assert.equal(quote.discount_amount, 5);
+  assert.equal(quote.total_amount, 215.5);
+  assert.equal(Math.round(quote.total_amount * (1 + quote.tva_rate / 100) * 100) / 100, 258.6);
+  db.close();
+});
+
+test("le découpage FIFO répartit une remise fixe sans la compter deux fois", () => {
+  const db = createDb();
+  db.prepare(
+    `INSERT INTO article_packaging
+       (article_id, name, quantity_per_parent, base_unit_factor, unit_price)
+     VALUES (1, 'Carton', 10, 10, 2500)`,
+  ).run();
+  const packagingId = 1;
+  receiveStock(db, {
+    article_id: 1,
+    location_id: 1,
+    packaging_id: null,
+    quantity: 10,
+    total_cost: 100,
+    reference: "LOT-A",
+  });
+  receiveStock(db, {
+    article_id: 1,
+    location_id: 1,
+    packaging_id: null,
+    quantity: 10,
+    total_cost: 120,
+    reference: "LOT-B",
+  });
+  setLotSalePrice(db, {
+    article_id: 1,
+    reference: "LOT-A",
+    packaging_id: packagingId,
+    unit_price: 3000,
+  });
+  setLotSalePrice(db, {
+    article_id: 1,
+    reference: "LOT-B",
+    packaging_id: packagingId,
+    unit_price: 4000,
+  });
+
+  const doc = createTradeDocument(db, {
+    kind: "sale",
+    partner_id: null,
+    location_id: 1,
+    date: TODAY,
+    lines: [
+      {
+        article_id: 1,
+        packaging_id: packagingId,
+        quantity: 1.5,
+        unit_price: 2500,
+        discount_amount: 300,
+      },
+    ],
+  });
+
+  const lines = db
+    .prepare("SELECT * FROM trade_lines WHERE document_id = ? ORDER BY id")
+    .all(doc.id);
+  assert.deepEqual(
+    lines.map((line) => ({
+      reference: line.reference,
+      line_total: line.line_total,
+      discount: line.discount_amount,
+    })),
+    [
+      { reference: "LOT-A", line_total: 2800, discount: 200 },
+      { reference: "LOT-B", line_total: 1900, discount: 100 },
+    ],
+  );
+  // 5 000 brut − 300 de remise : la remise n'est pas perdue ni doublée.
+  assert.equal(doc.total_amount, 4700);
+  db.close();
+});
+
+test("une remise globale réduit le coût d'entrée en stock", () => {
+  const db = createDb();
+  const purchase = createTradeDocument(db, {
+    kind: "purchase",
+    partner_id: 1,
+    location_id: 1,
+    date: TODAY,
+    discount_rate: 10,
+    lines: [{ article_id: 1, packaging_id: null, quantity: 10, unit_price: 10 }],
+  });
+
+  assert.equal(purchase.total_amount, 90);
+  validateTradeDocument(db, purchase.id);
+  const layer = db
+    .prepare(
+      `SELECT sl.quantity_base_initial, sl.unit_cost_base, sm.total_cost
+         FROM stock_layers sl
+         JOIN stock_movements sm ON sm.id = sl.movement_id
+        LIMIT 1`,
+    )
+    .get();
+  assert.equal(layer.quantity_base_initial, 10);
+  assert.equal(layer.unit_cost_base, 9);
+  assert.equal(layer.total_cost, 90);
+  db.close();
+});
+
+test("un paiement est plafonné au total TTC du document", () => {
+  const db = createDb();
+  const sale = createTradeDocument(db, {
+    kind: "sale",
+    partner_id: null,
+    location_id: 1,
+    date: TODAY,
+    tva_rate: 20,
+    lines: [{ article_id: 1, packaging_id: null, quantity: 10, unit_price: 5 }],
+  });
+
+  assert.equal(sale.total_amount, 50);
+  addTradePayment(db, { document_id: sale.id, amount: 60, paid_at: TODAY });
+  assert.equal(
+    db.prepare("SELECT payment_status FROM trade_documents WHERE id = ?").get(sale.id)
+      .payment_status,
+    "paid",
+  );
+  assert.throws(
+    () => addTradePayment(db, { document_id: sale.id, amount: 1, paid_at: TODAY }),
+    /dépasse le reste à payer/,
+  );
+  db.close();
+});
+
+test("la conversion reprend les remises de ligne, la remise globale et la TVA", () => {
+  const db = createDb();
+  const customerId = addPartner(db, "customer", "Client");
+  const quote = createTradeDocument(db, {
+    kind: "quote",
+    partner_id: customerId,
+    location_id: 1,
+    date: TODAY,
+    tva_rate: 20,
+    discount_rate: 5,
+    discount_amount: 2,
+    lines: [
+      {
+        article_id: 1,
+        packaging_id: null,
+        quantity: 2,
+        unit_price: 100,
+        discount_rate: 10,
+      },
+    ],
+  });
+
+  const converted = convertTradeDocument(db, quote.id);
+  assert.equal(converted.tva_rate, 20);
+  assert.equal(converted.discount_rate, 5);
+  assert.equal(converted.discount_amount, 2);
+  assert.equal(converted.total_amount, quote.total_amount);
+  const line = db.prepare("SELECT * FROM trade_lines WHERE document_id = ?").get(converted.id);
+  assert.equal(line.discount_rate, 10);
   db.close();
 });

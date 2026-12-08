@@ -57,7 +57,7 @@ function expenseTotals(db: DatabaseSync, from: string, to: string): DashboardDoc
 function openBalance(db: DatabaseSync, kind: "purchase" | "sale"): DashboardDocumentTotals {
   const row = db
     .prepare(
-      `SELECT COALESCE(SUM(total_amount - paid_amount), 0) AS total, COUNT(*) AS count
+      `SELECT COALESCE(SUM(total_amount * (1 + COALESCE(tva_rate, 0) / 100.0) - paid_amount), 0) AS total, COUNT(*) AS count
        FROM trade_documents
        WHERE kind = ? AND status = 'validated' AND payment_status <> 'paid'`,
     )

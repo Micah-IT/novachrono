@@ -40,6 +40,14 @@ const money = new Intl.NumberFormat("fr-FR", {
 const qtyFmt = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 });
 const fmtMoney = (v: number) => `${money.format(v || 0)} Ar`;
 const fmtQty = (v: number) => qtyFmt.format(v || 0);
+const round2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
+/** Montant TTC d'un document : net HT majoré de la TVA documentaire. */
+const ttcOf = (doc: { total_amount: number; tva_rate: number }) =>
+  round2(doc.total_amount * (1 + (doc.tva_rate ?? 0) / 100));
+const num = (value: string) => {
+  const parsed = Number(value.replace(",", "."));
+  return Number.isFinite(parsed) ? parsed : 0;
+};
 const fmtDate = (v: string) => {
   const d = new Date(v.includes("T") ? v : `${v}T00:00:00`);
   return Number.isNaN(d.getTime()) ? v : d.toLocaleDateString("fr-FR");
@@ -75,6 +83,7 @@ interface DraftLine {
   lot_locked: boolean;
   note: string;
   discount: string;
+  discountRate: string;
 }
 
 function emptyLine(): DraftLine {
@@ -87,6 +96,55 @@ function emptyLine(): DraftLine {
     lot_locked: false,
     note: "",
     discount: "0",
+    discountRate: "0",
+  };
+}
+
+interface DraftTotals {
+  gross: number;
+  lineDiscount: number;
+  globalDiscount: number;
+  net: number;
+  tvaAmount: number;
+  ttc: number;
+}
+
+function clampRate(value: number): number {
+  return Math.max(0, Math.min(100, value));
+}
+
+function computeDraftTotals(
+  lines: DraftLine[],
+  tvaRate: string,
+  globalRate: string,
+  globalAmount: string,
+): DraftTotals {
+  let gross = 0;
+  let lineDiscount = 0;
+  for (const line of lines) {
+    const lineGross = round2(num(line.quantity) * num(line.unit_price));
+    const discount = Math.min(
+      Math.max(0, lineGross),
+      (Math.max(0, lineGross) * clampRate(num(line.discountRate))) / 100 +
+        Math.max(0, num(line.discount)),
+    );
+    gross += lineGross;
+    lineDiscount += discount;
+  }
+  const subtotal = Math.max(0, gross - lineDiscount);
+  const globalDiscount = Math.min(
+    subtotal,
+    (subtotal * clampRate(num(globalRate))) / 100 + Math.max(0, num(globalAmount)),
+  );
+  const net = Math.max(0, subtotal - globalDiscount);
+  const tvaAmount = (net * clampRate(num(tvaRate))) / 100;
+  return {
+    gross: round2(gross),
+    lineDiscount: round2(lineDiscount),
+    globalDiscount: round2(globalDiscount),
+    net: round2(net),
+    tvaAmount: round2(tvaAmount),
+    ttc: round2(net + tvaAmount),
   };
 }
 
@@ -161,6 +219,8 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
     "cash" | "mobile_money" | "bank_transfer" | "check" | "other"
   >("cash");
   const [tvaRate, setTvaRate] = useState("0");
+  const [globalDiscountRate, setGlobalDiscountRate] = useState("0");
+  const [globalDiscountAmount, setGlobalDiscountAmount] = useState("0");
   const [pdfData, setPdfData] = useState<{
     document: TradeDocumentView;
     lines: TradeLineView[];
@@ -411,6 +471,8 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
     setPayNowDate(cashDay?.business_date ?? new Date().toISOString().slice(0, 10));
     setPayNowNote("");
     setTvaRate("0");
+    setGlobalDiscountRate("0");
+    setGlobalDiscountAmount("0");
     setShowForm(true);
   }
 
@@ -432,6 +494,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
         lot_locked: l.reference_locked === 1,
         note: l.note ?? "",
         discount: String(l.discount_amount ?? 0),
+        discountRate: String(l.discount_rate ?? 0),
       })),
     );
     for (const l of docLines) ensureRefs(l.article_id);
@@ -439,6 +502,8 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
     setPayNowAmount("");
     setPayNowNote("");
     setTvaRate(String(doc.tva_rate ?? 0));
+    setGlobalDiscountRate(String(doc.discount_rate ?? 0));
+    setGlobalDiscountAmount(String(doc.discount_amount ?? 0));
     setShowForm(true);
   }
 
@@ -550,6 +615,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
           quantity,
           unit_price,
           discount_amount: Number(line.discount.replace(",", ".")) || 0,
+          discount_rate: Number(line.discountRate.replace(",", ".")) || 0,
           reference,
           lot_locked: line.lot_locked || reference !== null,
           note: line.note.trim() || null,
@@ -566,7 +632,12 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
         | undefined;
       if (kind === "sale" && !editing && payNow) {
         const raw = payNowAmount.trim();
-        const total = payloadLines.reduce((sum, line) => sum + line.quantity * line.unit_price, 0);
+        const total = computeDraftTotals(
+          lines,
+          tvaRate,
+          globalDiscountRate,
+          globalDiscountAmount,
+        ).ttc;
         if (raw === "") {
           // Le total exact n'est connu qu'après le découpage FIFO côté serveur.
           payment = {
@@ -602,6 +673,8 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
         note: note.trim() || null,
         lines: payloadLines,
         tva_rate: Number(tvaRate.replace(",", ".")) || 0,
+        discount_rate: Number(globalDiscountRate.replace(",", ".")) || 0,
+        discount_amount: Number(globalDiscountAmount.replace(",", ".")) || 0,
         ...(payment ? { payment } : {}),
       };
       if (editing) await api.trade.update(editing.id, payload);
@@ -783,29 +856,46 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
     }
   }
 
-  const draftTotal = useMemo(
-    () =>
-      lines.reduce((sum, l) => {
-        const q = Number(l.quantity.replace(",", "."));
-        const p = Number(l.unit_price.replace(",", "."));
-        const d = Number(l.discount.replace(",", ".")) || 0;
-        const net = Number.isFinite(q) && Number.isFinite(p) ? Math.max(0, q * p - d) : 0;
-        return sum + (Number.isFinite(q) && Number.isFinite(p) ? net : 0);
-      }, 0) *
-      (1 + (Number(tvaRate.replace(",", ".")) || 0)),
-    [lines, tvaRate],
+  const draftTotals = useMemo(
+    () => computeDraftTotals(lines, tvaRate, globalDiscountRate, globalDiscountAmount),
+    [lines, tvaRate, globalDiscountRate, globalDiscountAmount],
   );
+  const draftTotal = draftTotals.ttc;
 
   const docStats = useMemo(() => {
     const drafts = docs.filter((doc) => doc.status === "draft").length;
     const validated = docs.filter((doc) => doc.status === "validated").length;
     const outstanding = docs
       .filter((doc) => doc.status !== "cancelled")
-      .reduce((sum, doc) => sum + Math.max(0, doc.total_amount - doc.paid_amount), 0);
+      .reduce((sum, doc) => sum + Math.max(0, ttcOf(doc) - doc.paid_amount), 0);
     return { total: docs.length, drafts, validated, outstanding };
   }, [docs]);
 
   const selected = detail?.document;
+  const detailSubtotal = detail
+    ? round2(detail.lines.reduce((sum, line) => sum + line.line_total, 0))
+    : 0;
+  const detailGlobalDiscount = selected
+    ? Math.max(0, round2(detailSubtotal - selected.total_amount))
+    : 0;
+  const detailTtc = selected ? ttcOf(selected) : 0;
+  const pdfSubtotal = pdfData
+    ? round2(pdfData.lines.reduce((sum, line) => sum + line.line_total, 0))
+    : 0;
+  const pdfGlobalDiscount = pdfData
+    ? Math.max(0, round2(pdfSubtotal - pdfData.document.total_amount))
+    : 0;
+  const pdfTtc = pdfData ? ttcOf(pdfData.document) : 0;
+  const pdfTitle = pdfData
+    ? (
+        {
+          sale: "Bon de vente",
+          purchase: "Bon d'achat",
+          quote: "Devis",
+          purchase_order: "Bon de commande",
+        } as Record<TradeKind, string>
+      )[pdfData.document.kind]
+    : "";
 
   return (
     <div className="stock-page">
@@ -948,7 +1038,10 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                   </td>
                   <td className="num">{doc.line_count}</td>
                   <td className="num">
-                    <span className="money-strong">{fmtMoney(doc.total_amount)}</span>
+                    <span className="money-strong">{fmtMoney(ttcOf(doc))}</span>
+                    {(doc.tva_rate ?? 0) > 0 && (
+                      <small className="money-muted">HT {fmtMoney(doc.total_amount)}</small>
+                    )}
                   </td>
                   <td>
                     <div className="payment-cell">
@@ -957,9 +1050,9 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                       >
                         {PAYMENT[doc.payment_status] ?? doc.payment_status}
                       </span>
-                      {doc.status !== "cancelled" && doc.total_amount - doc.paid_amount > 0.005 && (
+                      {doc.status !== "cancelled" && ttcOf(doc) - doc.paid_amount > 0.005 && (
                         <small className="money-warn">
-                          Reste {fmtMoney(doc.total_amount - doc.paid_amount)}
+                          Reste {fmtMoney(Math.max(0, ttcOf(doc) - doc.paid_amount))}
                         </small>
                       )}
                     </div>
@@ -1221,6 +1314,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                     >
                       PU <span className="sort-mark">{sortMark(lineSort, "pu")}</span>
                     </th>
+                    <th className="num">Remise</th>
                     <th
                       className="num sortable"
                       onClick={() => setLineSort(toggleSort(lineSort, "total"))}
@@ -1242,13 +1336,19 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                       </td>
                       <td className="num">{fmtQty(line.quantity)}</td>
                       <td className="num">{fmtMoney(line.unit_price)}</td>
+                      <td className="num">
+                        {line.discount_rate > 0 && <span>{fmtQty(line.discount_rate)} %</span>}
+                        {line.discount_rate > 0 && line.discount_amount > 0 && " + "}
+                        {line.discount_amount > 0 && fmtMoney(line.discount_amount)}
+                        {line.discount_rate <= 0 && line.discount_amount <= 0 && "—"}
+                      </td>
                       <td className="num">{fmtMoney(line.line_total)}</td>
                       <td>{line.note ?? "—"}</td>
                     </tr>
                   ))}
                   {visibleDetailLines.length === 0 && (
                     <tr>
-                      <td className="empty" colSpan={7}>
+                      <td className="empty" colSpan={8}>
                         Aucune ligne
                       </td>
                     </tr>
@@ -1300,8 +1400,23 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                   <ChevronRight size={16} />
                 </button>
               </div>
-              <span>
-                Total : <strong>{fmtMoney(selected.total_amount)}</strong>
+              <span className="trade-detail-totals">
+                Sous-total lignes : <strong>{fmtMoney(detailSubtotal)}</strong>
+                {detailGlobalDiscount > 0 && (
+                  <>
+                    {" "}
+                    · Remise globale : <strong>− {fmtMoney(detailGlobalDiscount)}</strong>
+                  </>
+                )}{" "}
+                · Net HT : <strong>{fmtMoney(selected.total_amount)}</strong>
+                {(selected.tva_rate ?? 0) > 0 && (
+                  <>
+                    {" "}
+                    · TVA {fmtQty(selected.tva_rate)} % :{" "}
+                    <strong>{fmtMoney(round2(detailTtc - selected.total_amount))}</strong>
+                  </>
+                )}{" "}
+                · Total TTC : <strong>{fmtMoney(detailTtc)}</strong>
               </span>
             </div>
           </div>
@@ -1397,16 +1512,40 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                 <textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
               </label>
 
-              <label>
-                <span>TVA (%)</span>
-                <input
-                  type="number"
-                  min="0"
-                  step="any"
-                  value={tvaRate}
-                  onChange={(e) => setTvaRate(e.target.value)}
-                />
-              </label>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
+                <label>
+                  <span>TVA (%)</span>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="any"
+                    value={tvaRate}
+                    onChange={(e) => setTvaRate(e.target.value)}
+                  />
+                </label>
+                <label>
+                  <span>Remise globale (%)</span>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="any"
+                    value={globalDiscountRate}
+                    onChange={(e) => setGlobalDiscountRate(e.target.value)}
+                  />
+                </label>
+                <label>
+                  <span>Remise globale (Ar)</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={globalDiscountAmount}
+                    onChange={(e) => setGlobalDiscountAmount(e.target.value)}
+                  />
+                </label>
+              </div>
 
               <div className="service-preview" style={{ gridColumn: "1 / -1" }}>
                 <strong>Lignes</strong>
@@ -1529,6 +1668,17 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                         />
                       </label>
                       <label>
+                        <span>Remise (%)</span>
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="any"
+                          value={line.discountRate}
+                          onChange={(e) => updateLine(index, { discountRate: e.target.value })}
+                        />
+                      </label>
+                      <label>
                         <span>Remise (Ar)</span>
                         <input
                           type="number"
@@ -1557,8 +1707,35 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                 >
                   <Plus size={16} /> Ajouter une ligne
                 </button>
+                <div className="trade-totals" style={{ gridColumn: "1 / -1" }}>
+                  <div>
+                    <span>Sous-total brut</span>
+                    <strong>{fmtMoney(draftTotals.gross)}</strong>
+                  </div>
+                  <div>
+                    <span>Remises lignes</span>
+                    <strong>− {fmtMoney(draftTotals.lineDiscount)}</strong>
+                  </div>
+                  <div>
+                    <span>Remise globale</span>
+                    <strong>− {fmtMoney(draftTotals.globalDiscount)}</strong>
+                  </div>
+                  <div>
+                    <span>Net HT</span>
+                    <strong>{fmtMoney(draftTotals.net)}</strong>
+                  </div>
+                  <div>
+                    <span>TVA ({fmtQty(num(tvaRate))} %)</span>
+                    <strong>{fmtMoney(draftTotals.tvaAmount)}</strong>
+                  </div>
+                  <div className="total">
+                    <span>Total TTC</span>
+                    <strong>{fmtMoney(draftTotals.ttc)}</strong>
+                  </div>
+                </div>
                 <div className="form-hint">
-                  Total estimé : <strong>{fmtMoney(draftTotal)}</strong>
+                  Remise ligne : le pourcentage et le montant se cumulent. La remise globale
+                  s'applique au sous-total net HT.
                   {!isPurchase &&
                     " · Le prix vient du lot choisi (sinon du catalogue) ; une sortie FIFO traversant plusieurs lots est découpée par lot et par prix."}
                 </div>
@@ -1689,8 +1866,8 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                   <strong>{paymentDoc.partner_name}</strong>
                 </div>
                 <div>
-                  <span>Total</span>
-                  <strong>{fmtMoney(paymentDoc.total_amount)}</strong>
+                  <span>Total TTC</span>
+                  <strong>{fmtMoney(ttcOf(paymentDoc))}</strong>
                 </div>
                 <div>
                   <span>Payé</span>
@@ -1699,14 +1876,14 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                 <div>
                   <span>Reste</span>
                   <strong>
-                    {fmtMoney(Math.max(0, paymentDoc.total_amount - paymentDoc.paid_amount))}
+                    {fmtMoney(Math.max(0, ttcOf(paymentDoc) - paymentDoc.paid_amount))}
                   </strong>
                 </div>
               </div>
               <div className="payment-progress" aria-hidden="true">
                 <span
                   style={{
-                    width: `${paymentDoc.total_amount > 0 ? Math.min(100, (paymentDoc.paid_amount / paymentDoc.total_amount) * 100) : 0}%`,
+                    width: `${ttcOf(paymentDoc) > 0 ? Math.min(100, (paymentDoc.paid_amount / ttcOf(paymentDoc)) * 100) : 0}%`,
                   }}
                 />
               </div>
@@ -1793,11 +1970,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                         step="any"
                         value={paymentAmount}
                         placeholder={String(
-                          Math.max(
-                            0,
-                            Math.round((paymentDoc.total_amount - paymentDoc.paid_amount) * 100) /
-                              100,
-                          ),
+                          Math.max(0, round2(ttcOf(paymentDoc) - paymentDoc.paid_amount)),
                         )}
                         onChange={(e) => setPaymentAmount(e.target.value)}
                       />
@@ -1872,7 +2045,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                 )}
               </div>
               <div className="print-doc-title">
-                <h2>{isPurchase ? "Bon d'achat" : "Bon de vente"}</h2>
+                <h2>{pdfTitle}</h2>
                 <strong>{pdfData.document.reference}</strong>
               </div>
             </header>
@@ -1918,6 +2091,7 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                   <th>Référence lot</th>
                   <th className="num">Qté</th>
                   <th className="num">PU</th>
+                  <th className="num">Remise</th>
                   <th className="num">Total</th>
                 </tr>
               </thead>
@@ -1929,6 +2103,12 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                     <td>{line.reference ?? ""}</td>
                     <td className="num">{fmtQty(line.quantity)}</td>
                     <td className="num">{fmtMoney(line.unit_price)}</td>
+                    <td className="num">
+                      {line.discount_rate > 0 && <span>{fmtQty(line.discount_rate)} %</span>}
+                      {line.discount_rate > 0 && line.discount_amount > 0 && " + "}
+                      {line.discount_amount > 0 && fmtMoney(line.discount_amount)}
+                      {line.discount_rate <= 0 && line.discount_amount <= 0 && "—"}
+                    </td>
                     <td className="num">{fmtMoney(line.line_total)}</td>
                   </tr>
                 ))}
@@ -1942,16 +2122,34 @@ export default function TradePage({ kind }: { kind: TradeKind }) {
                 </div>
                 <div>
                   <span>Reste</span>
-                  <strong>
-                    {fmtMoney(
-                      Math.max(0, pdfData.document.total_amount - pdfData.document.paid_amount),
-                    )}
-                  </strong>
+                  <strong>{fmtMoney(Math.max(0, pdfTtc - pdfData.document.paid_amount))}</strong>
                 </div>
               </div>
-              <div className="print-total">
-                <span>Total</span>
-                <strong>{fmtMoney(pdfData.document.total_amount)}</strong>
+              <div className="print-totals">
+                <div>
+                  <span>Sous-total lignes</span>
+                  <strong>{fmtMoney(pdfSubtotal)}</strong>
+                </div>
+                {pdfGlobalDiscount > 0 && (
+                  <div>
+                    <span>Remise globale</span>
+                    <strong>− {fmtMoney(pdfGlobalDiscount)}</strong>
+                  </div>
+                )}
+                <div>
+                  <span>Net HT</span>
+                  <strong>{fmtMoney(pdfData.document.total_amount)}</strong>
+                </div>
+                {(pdfData.document.tva_rate ?? 0) > 0 && (
+                  <div>
+                    <span>TVA ({fmtQty(pdfData.document.tva_rate)} %)</span>
+                    <strong>{fmtMoney(round2(pdfTtc - pdfData.document.total_amount))}</strong>
+                  </div>
+                )}
+                <div className="print-total">
+                  <span>Total TTC</span>
+                  <strong>{fmtMoney(pdfTtc)}</strong>
+                </div>
               </div>
             </div>
             <footer className="print-footer">

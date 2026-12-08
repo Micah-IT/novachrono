@@ -319,6 +319,7 @@ export interface PartnerStatementLine {
   status: TradeStatus;
   date: string;
   total_amount: number;
+  tva_rate: number;
   paid_amount: number;
   balance: number;
   payment_status: PaymentStatus;
@@ -346,10 +347,14 @@ export interface TradeDocument {
   status: TradeStatus;
   date: string;
   note: string | null;
-  /** Montant net (total des lignes après remise) en devise de l'entreprise. */
+  /** Montant net (total des lignes après remise globale) en devise de l'entreprise. */
   total_amount: number;
   /** Taux de TVA du document (0 = non applicable). */
   tva_rate: number;
+  /** Remise globale du document en pourcentage. */
+  discount_rate: number;
+  /** Remise globale du document en devise (montant HT). */
+  discount_amount: number;
   paid_amount: number;
   payment_status: PaymentStatus;
   created_at: string;
@@ -368,6 +373,7 @@ export interface TradeLine {
   unit_price: number;
   line_total: number;
   discount_amount: number;
+  discount_rate: number;
   reference: string | null;
   reference_locked: 0 | 1;
   note: string | null;
@@ -395,6 +401,8 @@ export interface TradeLineInput {
   unit_price: number;
   /** Remise commerciale en devise (montant HT) appliquée à la ligne. */
   discount_amount?: number;
+  /** Remise commerciale en pourcentage appliquée à la ligne. */
+  discount_rate?: number;
   reference?: string | null;
   lot_locked?: boolean;
   note?: string | null;
@@ -410,6 +418,10 @@ export interface CreateTradeDocumentInput {
   note?: string | null;
   /** Taux de TVA du document (0 = non applicable). */
   tva_rate?: number;
+  /** Remise globale du document en pourcentage. */
+  discount_rate?: number;
+  /** Remise globale du document en devise (montant HT). */
+  discount_amount?: number;
   is_return?: boolean;
   source_document_id?: number | null;
   lines: TradeLineInput[];
@@ -431,6 +443,9 @@ export interface UpdateTradeDocumentInput {
   location_id?: number;
   date?: string;
   note?: string | null;
+  tva_rate?: number;
+  discount_rate?: number;
+  discount_amount?: number;
   lines?: TradeLineInput[];
 }
 
