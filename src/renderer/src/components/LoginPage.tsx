@@ -9,6 +9,7 @@ export default function LoginPage() {
   const [fullName, setFullName] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [remember, setRemember] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -26,7 +27,7 @@ export default function LoginPage() {
       if (isSetup) {
         await setup({ username: username.trim(), full_name: fullName.trim(), password });
       } else {
-        await login({ username: username.trim(), password });
+        await login({ username: username.trim(), password, remember });
       }
     } catch (reason) {
       setError(errorMessage(reason));
@@ -108,6 +109,16 @@ export default function LoginPage() {
                 required
                 minLength={6}
               />
+            </label>
+          )}
+          {!isSetup && (
+            <label className="login-remember">
+              <input
+                type="checkbox"
+                checked={remember}
+                onChange={(event) => setRemember(event.target.checked)}
+              />
+              <span>Se souvenir de moi pendant 4 heures</span>
             </label>
           )}
         </div>

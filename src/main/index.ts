@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { app, BrowserWindow } from "electron";
 import { registerIpc } from "./ipc";
 import { runAutoBackup } from "./backup";
+import { restorePersistedSession } from "./session";
 
 const isDev = !app.isPackaged;
 
@@ -47,6 +48,12 @@ if (!gotLock) {
       runAutoBackup();
     } catch (error) {
       console.error("Sauvegarde automatique impossible :", error);
+    }
+    // Restaure la session mémorisée avant le chargement de l'interface.
+    try {
+      restorePersistedSession();
+    } catch (error) {
+      console.error("Restauration de la session impossible :", error);
     }
     createWindow();
 

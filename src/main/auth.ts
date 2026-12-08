@@ -1,4 +1,4 @@
-import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type {
   AuthStatus,
@@ -36,6 +36,9 @@ import { domainError } from "./errors.ts";
 const SCRYPT_KEY_LENGTH = 64;
 const PASSWORD_MIN_LENGTH = 6;
 const USERNAME_PATTERN = /^[a-zA-Z0-9._-]{3,32}$/;
+
+/** Durée de validité d'une session mémorisée (« se souvenir de moi »). */
+export const REMEMBER_SESSION_TTL_MS = 4 * 60 * 60 * 1000;
 
 interface RoleRow {
   id: number;
@@ -382,6 +385,72 @@ export function logout(): void {
   sessionUser = null;
 }
 
+/** Empreinte SHA-256 d'un jeton : le jeton brut n'est jamais stocké. */
+function hashSessionToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+export interface PersistentSession {
+  token: string;
+  expires_at: number;
+}
+
+/**
+ * Crée un jeton de session mémorisée pour un utilisateur.
+ *
+ * Un seul jeton est conservé par compte : le précédent est remplacé, ce qui
+ * invalide les anciennes sessions mémorisées. Les jetons expirés sont purgés.
+ */
+export function createPersistentSession(
+  db: DatabaseSync,
+  userId: number,
+  ttlMs: number = REMEMBER_SESSION_TTL_MS,
+): PersistentSession {
+  const token = randomBytes(32).toString("hex");
+  const expiresAt = Date.now() + Math.max(0, ttlMs);
+  db.prepare("DELETE FROM auth_sessions WHERE expires_at <= ?").run(Date.now());
+  db.prepare("DELETE FROM auth_sessions WHERE user_id = ?").run(userId);
+  db.prepare("INSERT INTO auth_sessions (user_id, token_hash, expires_at) VALUES (?, ?, ?)").run(
+    userId,
+    hashSessionToken(token),
+    expiresAt,
+  );
+  return { token, expires_at: expiresAt };
+}
+
+/**
+ * Restaure la session mémorisée correspondant au jeton, si elle est encore
+ * valide et que le compte est actif. Les jetons invalides sont supprimés.
+ */
+export function resumePersistentSession(
+  db: DatabaseSync,
+  token: string | null | undefined,
+): AuthUser | null {
+  const raw = String(token ?? "").trim();
+  if (!raw) return null;
+  const row = db
+    .prepare("SELECT id, user_id, expires_at FROM auth_sessions WHERE token_hash = ?")
+    .get(hashSessionToken(raw)) as { id: number; user_id: number; expires_at: number } | undefined;
+  if (!row) return null;
+  if (Number(row.expires_at) <= Date.now()) {
+    db.prepare("DELETE FROM auth_sessions WHERE id = ?").run(row.id);
+    return null;
+  }
+  const userRow = findUserRow(db, Number(row.user_id));
+  if (!userRow || !userRow.active) {
+    db.prepare("DELETE FROM auth_sessions WHERE id = ?").run(row.id);
+    return null;
+  }
+  db.prepare("UPDATE auth_sessions SET last_used_at = datetime('now') WHERE id = ?").run(row.id);
+  sessionUser = mapAuthUser(userRow);
+  return sessionUser;
+}
+
+/** Supprime les sessions mémorisées d'un compte (déconnexion, mot de passe...). */
+export function clearPersistentSessions(db: DatabaseSync, userId: number): void {
+  db.prepare("DELETE FROM auth_sessions WHERE user_id = ?").run(userId);
+}
+
 /**
  * Change le mot de passe du compte connecté.
  *
@@ -408,6 +477,7 @@ export function changeOwnPassword(db: DatabaseSync, input: ChangePasswordInput):
        SET password_hash = ?, password_salt = ?, updated_at = datetime('now')
        WHERE id = ?`,
     ).run(hash, salt, row.id);
+    clearPersistentSessions(db, row.id);
     audit(
       db,
       row.username,
@@ -495,14 +565,17 @@ export function updateUser(db: DatabaseSync, id: number, input: UpdateUserInput)
 
     const assignments = ["username = ?", "full_name = ?", "role_id = ?", "active = ?"];
     const params: (string | number)[] = [username, fullName, roleId, active];
+    let passwordChanged = false;
     if (input.password !== undefined && input.password !== null && input.password !== "") {
       const password = assertPassword(input.password);
       const { hash, salt } = hashPassword(password);
       assignments.push("password_hash = ?", "password_salt = ?");
       params.push(hash, salt);
+      passwordChanged = true;
     }
     assignments.push("updated_at = datetime('now')");
     db.prepare(`UPDATE users SET ${assignments.join(", ")} WHERE id = ?`).run(...params, id);
+    if (passwordChanged || active === 0) clearPersistentSessions(db, id);
 
     const after = findUserRow(db, id);
     if (!after) throw domainError("INTERNAL", "Utilisateur introuvable après mise à jour.");

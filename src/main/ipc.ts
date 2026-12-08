@@ -2,7 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } f
 import { mkdirSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { PdfResult } from "../shared/types";
+import type { LoginInput, PdfResult } from "../shared/types";
 import type { Permission } from "../shared/permissions";
 import {
   changeOwnPassword,
@@ -28,6 +28,7 @@ import { getDashboard } from "./dashboard";
 import { getDatabasePaths, getDb } from "./db";
 import { domainError, normalizeError } from "./errors";
 import { repository } from "./repository";
+import { forgetPersistedSession, rememberCurrentSession } from "./session";
 
 function pdfFileName(reference: string): string {
   // Les caractères de contrôle sont volontairement filtrés pour un nom de fichier sûr.
@@ -153,16 +154,30 @@ export function registerIpc(): void {
   // --- Authentification -------------------------------------------------
   handle("auth:status", () => getAuthStatus(getDb()), { public: true });
   handle("auth:setup", (_event, data) => setupAdmin(getDb(), data as never), { public: true });
-  handle("auth:login", (_event, data) => loginAuth(getDb(), data as never), { public: true });
+  handle(
+    "auth:login",
+    (_event, data) => {
+      const input = data as LoginInput;
+      const user = loginAuth(getDb(), input);
+      if (input.remember === true) rememberCurrentSession();
+      else forgetPersistedSession();
+      return user;
+    },
+    { public: true },
+  );
   handle(
     "auth:logout",
     () => {
+      forgetPersistedSession();
       logoutAuth();
     },
     { public: true },
   );
   handle("auth:me", () => currentUser(), { public: true });
-  handle("auth:changePassword", (_event, data) => changeOwnPassword(getDb(), data as never));
+  handle("auth:changePassword", (_event, data) => {
+    changeOwnPassword(getDb(), data as never);
+    forgetPersistedSession();
+  });
 
   // --- Utilisateurs et rôles -------------------------------------------
   handle("users:list", () => listUsers(getDb()), { permission: "users.view" });

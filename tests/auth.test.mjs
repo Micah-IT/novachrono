@@ -4,6 +4,8 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import {
   changeOwnPassword,
+  clearPersistentSessions,
+  createPersistentSession,
   createRole,
   createUser,
   currentUser,
@@ -17,6 +19,7 @@ import {
   removeRole,
   removeUser,
   requirePermission,
+  resumePersistentSession,
   setupAdmin,
   updateRole,
   updateUser,
@@ -135,6 +138,39 @@ test("changer son propre mot de passe", () => {
   assert.throws(() => login(db, { username: "admin", password: "secret123" }), /incorrect/);
   const admin = login(db, { username: "admin", password: "nouveau123" });
   assert.equal(admin.username, "admin");
+  db.close();
+});
+
+test("session mémorisée valable quatre heures", () => {
+  const db = createDb();
+  const admin = setupAdminAccount(db);
+
+  const session = createPersistentSession(db, admin.id, 4 * 60 * 60 * 1000);
+  assert.ok(session.token.length > 20);
+  const stored = db.prepare("SELECT token_hash FROM auth_sessions WHERE user_id = ?").get(admin.id);
+  assert.notEqual(stored.token_hash, session.token);
+
+  logout();
+  assert.equal(currentUser(), null);
+  const resumed = resumePersistentSession(db, session.token);
+  assert.equal(resumed?.username, "admin");
+
+  // Un jeton inconnu ne restaure rien.
+  logout();
+  assert.equal(resumePersistentSession(db, "jeton-invalide"), null);
+
+  // Un jeton expiré est refusé et supprimé.
+  const expired = createPersistentSession(db, admin.id, -1);
+  assert.equal(resumePersistentSession(db, expired.token), null);
+  assert.equal(
+    db.prepare("SELECT COUNT(*) AS n FROM auth_sessions WHERE expires_at <= ?").get(Date.now()).n,
+    0,
+  );
+
+  // La déconnexion complète invalide le jeton mémorisé.
+  const fresh = createPersistentSession(db, admin.id, 4 * 60 * 60 * 1000);
+  clearPersistentSessions(db, admin.id);
+  assert.equal(resumePersistentSession(db, fresh.token), null);
   db.close();
 });
 

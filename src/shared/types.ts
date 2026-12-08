@@ -759,6 +759,8 @@ export interface SetupAdminInput {
 export interface LoginInput {
   username: string;
   password: string;
+  /** Mémorise la session pendant 4 heures, même après fermeture de l'application. */
+  remember?: boolean;
 }
 
 export interface ChangePasswordInput {
