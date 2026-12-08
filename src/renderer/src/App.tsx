@@ -78,16 +78,19 @@ const navGroups: NavGroup[] = [
     ],
   },
   {
-    label: "Commerce",
+    label: "Ventes",
     items: [
       { key: "sales", label: "Ventes", permission: "sales.view" },
       { key: "quotes", label: "Devis", permission: "sales.view" },
+    ],
+  },
+  {
+    label: "Achats",
+    items: [
       { key: "purchases", label: "Achats", permission: "purchases.view" },
       { key: "purchaseOrders", label: "Bons de commande", permission: "purchases.view" },
       { key: "expenses", label: "Dépenses", permission: "expenses.view" },
       { key: "expenseCategories", label: "Catégories de dépenses", permission: "expenses.view" },
-      { key: "partners", label: "Tiers", permission: "partners.view" },
-      { key: "lotPrices", label: "Prix des lots", permission: "lotPrices.view" },
     ],
   },
   {
@@ -102,6 +105,7 @@ const navGroups: NavGroup[] = [
     label: "Catalogue",
     items: [
       { key: "articles", label: "Articles", permission: "catalog.view" },
+      { key: "lotPrices", label: "Prix des lots", permission: "lotPrices.view" },
       { key: "articlePackaging", label: "Conditionnements", permission: "catalog.view" },
       { key: "articleConsumptions", label: "Consommations", permission: "catalog.view" },
     ],
@@ -109,6 +113,7 @@ const navGroups: NavGroup[] = [
   {
     label: "Références",
     items: [
+      { key: "partners", label: "Tiers", permission: "partners.view" },
       { key: "categories", label: "Catégories", permission: "references.view" },
       { key: "units", label: "Unités", permission: "references.view" },
       { key: "packaging", label: "Types de conditionnement", permission: "references.view" },
@@ -119,10 +124,10 @@ const navGroups: NavGroup[] = [
     label: "Système",
     items: [
       { key: "company", label: "Entreprise", permission: "company.view" },
-      { key: "backups", label: "Sauvegardes", permission: "backups.view" },
-      { key: "audit", label: "Journal d'audit", permission: "audit.view" },
       { key: "users", label: "Utilisateurs", permission: "users.view" },
       { key: "roles", label: "Rôles & permissions", permission: "roles.view" },
+      { key: "backups", label: "Sauvegardes", permission: "backups.view" },
+      { key: "audit", label: "Journal d'audit", permission: "audit.view" },
     ],
   },
 ];
