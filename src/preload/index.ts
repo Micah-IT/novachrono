@@ -12,6 +12,7 @@ import type {
   CashDayView,
   CashMovement,
   Category,
+  ChangePasswordInput,
   CloseCashDayInput,
   CompanySettings,
   CompanySettingsInput,
@@ -202,6 +203,8 @@ const api: Api = {
     login: (data: LoginInput) => ipcRenderer.invoke("auth:login", data) as Promise<AuthUser>,
     logout: () => ipcRenderer.invoke("auth:logout") as Promise<void>,
     me: () => ipcRenderer.invoke("auth:me") as Promise<AuthUser | null>,
+    changePassword: (data: ChangePasswordInput) =>
+      ipcRenderer.invoke("auth:changePassword", data) as Promise<void>,
   },
   users: {
     list: () => ipcRenderer.invoke("users:list") as Promise<User[]>,

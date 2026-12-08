@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type {
   AuthStatus,
   AuthUser,
+  ChangePasswordInput,
   CreateUserInput,
   LoginInput,
   Role,
@@ -379,6 +380,47 @@ export function login(db: DatabaseSync, input: LoginInput): AuthUser {
 
 export function logout(): void {
   sessionUser = null;
+}
+
+/**
+ * Change le mot de passe du compte connecté.
+ *
+ * L'ancien mot de passe est exigé pour qu'une session laissée ouverte ne
+ * suffise pas à verrouiller le compte. La session courante reste active.
+ */
+export function changeOwnPassword(db: DatabaseSync, input: ChangePasswordInput): void {
+  tx(db, () => {
+    const user = requireAuth();
+    const row = findUserRow(db, user.id);
+    if (!row) throw domainError("NOT_FOUND", "Compte introuvable.");
+    if (
+      !verifyPassword(String(input?.current_password ?? ""), row.password_hash, row.password_salt)
+    ) {
+      throw domainError("AUTH", "Le mot de passe actuel est incorrect.");
+    }
+    const password = assertPassword(input?.new_password);
+    if (verifyPassword(password, row.password_hash, row.password_salt)) {
+      throw domainError("VALIDATION", "Le nouveau mot de passe doit être différent de l'actuel.");
+    }
+    const { hash, salt } = hashPassword(password);
+    db.prepare(
+      `UPDATE users
+       SET password_hash = ?, password_salt = ?, updated_at = datetime('now')
+       WHERE id = ?`,
+    ).run(hash, salt, row.id);
+    audit(
+      db,
+      row.username,
+      "update",
+      "user",
+      row.id,
+      `Changement du mot de passe de ${row.username}`,
+      {
+        password_changed: true,
+        self_service: true,
+      },
+    );
+  });
 }
 
 export function listUsers(db: DatabaseSync): User[] {

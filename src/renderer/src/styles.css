@@ -260,6 +260,29 @@ button:focus-visible {
   background: rgba(148, 163, 184, 0.12);
 }
 
+.app-header button.user-chip {
+  cursor: pointer;
+  text-align: left;
+  color: inherit;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+
+.app-header button.user-chip:hover {
+  border-color: rgba(96, 165, 250, 0.45);
+  background: rgba(96, 165, 250, 0.18);
+}
+
+.user-chip-key {
+  flex: 0 0 auto;
+  color: #94a3b8;
+}
+
+.app-header button.user-chip:hover .user-chip-key {
+  color: #e2e8f0;
+}
+
 .app-header .user-avatar {
   background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
 }
@@ -870,6 +893,17 @@ td.empty {
 .modal.modal-statement {
   width: min(1040px, calc(100vw - 48px));
   max-height: calc(100vh - 48px);
+}
+
+.modal.modal-password {
+  width: min(560px, calc(100vw - 48px));
+  max-height: calc(100vh - 48px);
+}
+
+.password-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .modal-statement .statement-content {

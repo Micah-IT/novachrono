@@ -761,6 +761,11 @@ export interface LoginInput {
   password: string;
 }
 
+export interface ChangePasswordInput {
+  current_password: string;
+  new_password: string;
+}
+
 export interface AuthStatus {
   needs_setup: boolean;
   user: AuthUser | null;
@@ -789,6 +794,7 @@ export interface AuthApi {
   login(data: LoginInput): Promise<AuthUser>;
   logout(): Promise<void>;
   me(): Promise<AuthUser | null>;
+  changePassword(data: ChangePasswordInput): Promise<void>;
 }
 
 export interface UsersApi {

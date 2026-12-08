@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { PdfResult } from "../shared/types";
 import type { Permission } from "../shared/permissions";
 import {
+  changeOwnPassword,
   createRole,
   createUser,
   currentUser,
@@ -161,6 +162,7 @@ export function registerIpc(): void {
     { public: true },
   );
   handle("auth:me", () => currentUser(), { public: true });
+  handle("auth:changePassword", (_event, data) => changeOwnPassword(getDb(), data as never));
 
   // --- Utilisateurs et rôles -------------------------------------------
   handle("users:list", () => listUsers(getDb()), { permission: "users.view" });

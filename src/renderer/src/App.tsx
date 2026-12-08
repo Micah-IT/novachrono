@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, LogOut, Menu, ShieldCheck, X } from "lucide-react";
+import { ChevronDown, KeyRound, LogOut, Menu, ShieldCheck, X } from "lucide-react";
 import type { Permission } from "@shared/permissions";
 import { api } from "./api";
 import { useAuth } from "./auth";
@@ -18,6 +18,7 @@ import { CrudPage } from "./components/CrudPage";
 import AuditPage from "./components/AuditPage";
 import BackupPage from "./components/BackupPage";
 import CashPage from "./components/CashPage";
+import { ChangePasswordModal } from "./components/ChangePasswordModal";
 import CompanySettingsPage from "./components/CompanySettingsPage";
 import DashboardPage from "./components/DashboardPage";
 import InventoryPage from "./components/InventoryPage";
@@ -131,6 +132,7 @@ export default function App() {
   const headerRef = useRef<HTMLElement | null>(null);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [menuOpen, setMenuOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
 
   const visibleGroups = useMemo(
     () =>
@@ -432,7 +434,13 @@ export default function App() {
           </nav>
 
           <div className="header-actions">
-            <div className="user-chip" title={user.full_name}>
+            <button
+              type="button"
+              className="user-chip"
+              title="Mon compte — changer mon mot de passe"
+              aria-label="Changer mon mot de passe"
+              onClick={() => setPasswordOpen(true)}
+            >
               <span className="user-avatar">{user.full_name.slice(0, 1).toUpperCase()}</span>
               <span className="user-meta">
                 <strong>{user.full_name}</strong>
@@ -440,7 +448,8 @@ export default function App() {
                   <ShieldCheck size={12} /> {user.role_name}
                 </span>
               </span>
-            </div>
+              <KeyRound size={14} className="user-chip-key" />
+            </button>
             <button
               type="button"
               className="secondary with-icon"
@@ -466,6 +475,8 @@ export default function App() {
       <main className="main">
         <div className="content">{renderPage()}</div>
       </main>
+
+      {passwordOpen && <ChangePasswordModal onClose={() => setPasswordOpen(false)} />}
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import {
+  changeOwnPassword,
   createRole,
   createUser,
   currentUser,
@@ -84,6 +85,56 @@ test("mot de passe stocké haché, connexion et déconnexion", () => {
 
   logout();
   assert.equal(currentUser(), null);
+  db.close();
+});
+
+test("changer son propre mot de passe", () => {
+  const db = createDb();
+  setupAdminAccount(db);
+
+  assert.throws(
+    () =>
+      changeOwnPassword(db, {
+        current_password: "mauvais",
+        new_password: "nouveau123",
+      }),
+    /actuel est incorrect/,
+  );
+  assert.throws(
+    () =>
+      changeOwnPassword(db, {
+        current_password: "secret123",
+        new_password: "court",
+      }),
+    /au moins 6 caractères/,
+  );
+  assert.throws(
+    () =>
+      changeOwnPassword(db, {
+        current_password: "secret123",
+        new_password: "secret123",
+      }),
+    /différent/,
+  );
+
+  changeOwnPassword(db, { current_password: "secret123", new_password: "nouveau123" });
+  const entry = db
+    .prepare("SELECT summary FROM audit_log WHERE summary LIKE 'Changement du mot de passe%'")
+    .get();
+  assert.match(entry.summary, /admin/);
+
+  logout();
+  assert.throws(
+    () =>
+      changeOwnPassword(db, {
+        current_password: "nouveau123",
+        new_password: "encore123",
+      }),
+    /connecter/,
+  );
+  assert.throws(() => login(db, { username: "admin", password: "secret123" }), /incorrect/);
+  const admin = login(db, { username: "admin", password: "nouveau123" });
+  assert.equal(admin.username, "admin");
   db.close();
 });
 
