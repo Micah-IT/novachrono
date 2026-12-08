@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 180" role="img" aria-label="NovaChrono">
+  <defs>
+    <linearGradient id="nc-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1d4ed8"/>
+      <stop offset="1" stop-color="#2563eb"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Icône -->
+  <rect x="10" y="10" width="160" height="160" rx="36" fill="url(#nc-bg)"/>
+  <circle cx="90" cy="90" r="53" fill="none" stroke="#ffffff" stroke-opacity="0.32" stroke-width="3"/>
+  <path d="M 90 37 A 53 53 0 0 1 143 90" fill="none" stroke="#bfdbfe" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="143" cy="90" r="4.5" fill="#ffffff"/>
+  <path d="M 61 116 V 64 L 119 116 V 64" fill="none" stroke="#ffffff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Signature -->
+  <text x="200" y="116" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="72" font-weight="700" letter-spacing="-2">
+    <tspan fill="#2563eb">Nova</tspan><tspan fill="#0f172a">Chrono</tspan>
+  </text>
+</svg>

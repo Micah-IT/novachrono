@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type {
   Api,
+  AppInfo,
   Article,
   ArticleConsumption,
   ArticlePackaging,
@@ -82,6 +83,10 @@ function crud<T, C>(name: string) {
 }
 
 const api: Api = {
+  app: {
+    info: () => ipcRenderer.invoke("app:info") as Promise<AppInfo>,
+    openExternal: (url: string) => ipcRenderer.invoke("app:openExternal", url) as Promise<void>,
+  },
   categories: crud<Category, NewCategory>("categories"),
   units: crud<Unit, NewUnit>("units"),
   packaging: crud<Packaging, NewPackaging>("packaging"),

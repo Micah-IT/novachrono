@@ -32,6 +32,12 @@ visibles. La fenêtre ne descend pas sous 600 × 600 px. Le parent d'un niveau e
 limité à l'article courant et exclut le niveau lui-même ainsi que ses
 descendants : les cycles sont impossibles.
 
+Le logo NovaChrono (monogramme « N » et cadran) sert d'icône d'application et de
+favicon ; les sources SVG sont dans `src/renderer/public/brand/`. Un clic sur le
+logo, ou **Système > À propos**, ouvre l'écran d'information : version, rôle de
+l'application et signature de l'auteur. Le PNG utilisé par Electron et
+electron-builder se régénère avec `npm run brand:icon`.
+
 ## Comptes, rôles et permissions
 
 Au premier démarrage, l'application ouvre l'écran de **création du compte

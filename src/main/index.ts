@@ -6,6 +6,11 @@ import { restorePersistedSession } from "./session";
 
 const isDev = !app.isPackaged;
 
+/** L'icône est livrée à la racine du projet en dev, dans resources/ une fois empaquetée. */
+const windowIcon = app.isPackaged
+  ? join(process.resourcesPath, "icon.png")
+  : join(__dirname, "../../build/icon.png");
+
 function createWindow(): void {
   const window = new BrowserWindow({
     width: 1280,
@@ -13,6 +18,7 @@ function createWindow(): void {
     minWidth: 600,
     minHeight: 600,
     show: false,
+    icon: windowIcon,
     webPreferences: {
       preload: join(__dirname, "../preload/index.mjs"),
       sandbox: false,

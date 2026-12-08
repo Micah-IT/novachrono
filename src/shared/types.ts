@@ -798,6 +798,16 @@ export interface AuthStatus {
   user: AuthUser | null;
 }
 
+export interface AppInfo {
+  name: string;
+  version: string;
+}
+
+export interface AppApi {
+  info(): Promise<AppInfo>;
+  openExternal(url: string): Promise<void>;
+}
+
 export interface CreateUserInput {
   username: string;
   full_name: string;
@@ -843,6 +853,7 @@ export interface PartnersApi extends Resource<Partner, NewPartner> {
 }
 
 export interface Api {
+  app: AppApi;
   categories: Resource<Category, NewCategory>;
   units: Resource<Unit, NewUnit>;
   packaging: Resource<Packaging, NewPackaging>;

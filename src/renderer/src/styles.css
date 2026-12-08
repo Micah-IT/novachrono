@@ -116,9 +116,40 @@ button:focus-visible {
 .brand {
   display: flex;
   flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.brand:hover {
+  background: rgba(148, 163, 184, 0.12);
+}
+
+.brand:focus-visible {
+  outline: 2px solid #60a5fa;
+  outline-offset: 2px;
+}
+
+.brand-mark {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35);
+}
+
+.brand-text {
+  display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 10px 4px;
+  gap: 1px;
 }
 
 .brand strong {
@@ -131,7 +162,7 @@ button:focus-visible {
   color: transparent;
 }
 
-.brand span {
+.brand-text span {
   font-size: 12px;
   color: #94a3b8;
 }
@@ -1135,17 +1166,16 @@ td.empty {
   }
 
   .brand {
-    flex-direction: row;
-    align-items: baseline;
+    align-items: center;
     gap: 8px;
-    padding: 0;
+    padding: 4px;
   }
 
   .brand strong {
     font-size: 18px;
   }
 
-  .brand span {
+  .brand-text span {
     display: none;
   }
 
@@ -1315,7 +1345,7 @@ td.empty {
 }
 
 @media (max-width: 480px) {
-  .brand span {
+  .brand-text span {
     display: none;
   }
 
@@ -2915,10 +2945,13 @@ td.empty {
   place-items: center;
   width: 48px;
   height: 48px;
-  border-radius: 14px;
-  color: #fff;
-  background: linear-gradient(135deg, var(--accent), var(--accent-strong));
-  box-shadow: 0 10px 24px rgba(37, 99, 235, 0.28);
+}
+
+.login-logo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 8px 18px rgba(37, 99, 235, 0.28));
 }
 
 .login-card {
@@ -3087,5 +3120,182 @@ td.empty {
   }
   .user-meta {
     display: none;
+  }
+}
+
+/* --- À propos ------------------------------------------------------- */
+.about-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 6px 2px 20px;
+}
+
+.about-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 28px;
+  border-radius: 18px;
+  border: 1px solid #dbe6f5;
+  background:
+    radial-gradient(120% 140% at 100% 0%, rgba(37, 99, 235, 0.1) 0%, transparent 55%),
+    linear-gradient(180deg, #ffffff 0%, #f5f9ff 100%);
+  box-shadow: var(--shadow-md);
+}
+
+.about-logo {
+  display: block;
+  width: 100%;
+  max-width: 340px;
+  height: auto;
+}
+
+.about-tagline {
+  max-width: 620px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-soft);
+}
+
+.about-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.about-chip {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid #dbe6f5;
+  background: #ffffff;
+  color: var(--accent-strong);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.about-signature-card {
+  position: relative;
+  padding: 26px 28px;
+  border-radius: 18px;
+  border: 1px solid #e2e8f0;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+.about-signature-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 20px;
+  bottom: 20px;
+  width: 4px;
+  border-radius: 0 4px 4px 0;
+  background: linear-gradient(180deg, #60a5fa, #2563eb);
+}
+
+.about-kicker {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.about-signature {
+  margin: 12px 0 2px;
+  font-family: "Segoe Script", "Brush Script MT", "Lucida Handwriting", cursive;
+  font-size: clamp(26px, 4.2vw, 40px);
+  line-height: 1.2;
+  color: var(--accent-strong);
+  word-break: break-word;
+}
+
+.about-role {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-soft);
+}
+
+.about-email {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.about-email:hover {
+  text-decoration: underline;
+}
+
+.about-pillars {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.about-pillar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 18px;
+  border-radius: 14px;
+  border: 1px solid #e2e8f0;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.about-pillar-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.about-pillar strong {
+  font-size: 14px;
+  color: var(--text);
+}
+
+.about-pillar p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.about-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid #e2e8f0;
+  font-size: 12px;
+  color: var(--muted-soft);
+}
+
+@media (max-width: 760px) {
+  .about-pillars {
+    grid-template-columns: 1fr;
+  }
+
+  .about-hero,
+  .about-signature-card {
+    padding: 20px;
   }
 }

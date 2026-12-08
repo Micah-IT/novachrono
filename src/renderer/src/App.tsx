@@ -3,6 +3,7 @@ import { ChevronDown, KeyRound, LogOut, Menu, ShieldCheck, X } from "lucide-reac
 import type { Permission } from "@shared/permissions";
 import { api } from "./api";
 import { useAuth } from "./auth";
+import { brandIcon } from "./brand";
 import {
   articleConsumptionFields,
   articleFields,
@@ -15,6 +16,7 @@ import {
   unitFields,
 } from "./catalog/fields";
 import { CrudPage } from "./components/CrudPage";
+import AboutPage from "./components/AboutPage";
 import AuditPage from "./components/AuditPage";
 import BackupPage from "./components/BackupPage";
 import CashPage from "./components/CashPage";
@@ -56,7 +58,8 @@ type PageKey =
   | "backups"
   | "company"
   | "users"
-  | "roles";
+  | "roles"
+  | "about";
 
 interface NavItem {
   key: PageKey;
@@ -133,6 +136,7 @@ const navGroups: NavGroup[] = [
       { key: "roles", label: "Rôles & permissions", permission: "roles.view" },
       { key: "backups", label: "Sauvegardes", permission: "backups.view" },
       { key: "audit", label: "Journal d'audit", permission: "audit.view" },
+      { key: "about", label: "À propos", permission: "dashboard.view" },
     ],
   },
 ];
@@ -357,6 +361,9 @@ export default function App() {
     if (current === "roles") {
       return <RolesPage key={current} />;
     }
+    if (current === "about") {
+      return <AboutPage key={current} />;
+    }
     return (
       <CrudPage
         key={current}
@@ -402,10 +409,18 @@ export default function App() {
     <div className="app-shell">
       <header className="app-header" ref={headerRef}>
         <div className="app-header-main">
-          <div className="brand">
-            <strong>NovaChrono</strong>
-            <span>Catalogue & stock</span>
-          </div>
+          <button
+            type="button"
+            className="brand"
+            title="À propos de NovaChrono"
+            onClick={() => navigate("about")}
+          >
+            <img className="brand-mark" src={brandIcon} alt="" />
+            <span className="brand-text">
+              <strong>NovaChrono</strong>
+              <span>Catalogue & stock</span>
+            </span>
+          </button>
 
           <nav
             ref={navRef}

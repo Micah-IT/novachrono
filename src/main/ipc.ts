@@ -151,6 +151,16 @@ function tradePermissionOf(data: unknown): TradeKind {
 }
 
 export function registerIpc(): void {
+  // --- Application ------------------------------------------------------
+  handle("app:info", () => ({ name: "NovaChrono", version: app.getVersion() }));
+  handle("app:openExternal", (_event, url) => {
+    const target = String(url ?? "");
+    if (!/^(mailto:|https?:\/\/)/i.test(target)) {
+      throw domainError("VALIDATION", "Lien externe invalide.");
+    }
+    return shell.openExternal(target);
+  });
+
   // --- Authentification -------------------------------------------------
   handle("auth:status", () => getAuthStatus(getDb()), { public: true });
   handle("auth:setup", (_event, data) => setupAdmin(getDb(), data as never), { public: true });

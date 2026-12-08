@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
-import { LogIn, ShieldCheck, UserPlus } from "lucide-react";
+import { LogIn, UserPlus } from "lucide-react";
 import { useAuth } from "../auth";
+import { brandIcon } from "../brand";
 import { errorMessage } from "../errors";
 
 export default function LoginPage() {
@@ -40,7 +41,7 @@ export default function LoginPage() {
     <div className="login-shell">
       <div className="login-brand">
         <div className="login-logo">
-          <ShieldCheck size={26} />
+          <img src={brandIcon} alt="NovaChrono" />
         </div>
         <div>
           <strong>NovaChrono</strong>
