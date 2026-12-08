@@ -473,10 +473,40 @@ export interface CreateTradePaymentInput {
   method?: PaymentMethod;
 }
 
+/** Encaissement immédiat d'une vente rapide : le total exact est calculé côté serveur. */
+export interface QuickSalePaymentInput {
+  /**
+   * Montant remis par le client. Il doit couvrir le total exact ; absent, le
+   * total exact est encaissé. La différence est rendue au client.
+   */
+  received?: number;
+  paid_at?: string;
+  note?: string | null;
+  method?: PaymentMethod;
+}
+
+/**
+ * Vente comptoir : crée, valide et encaisse la vente dans une seule transaction.
+ * `payment: null` valide la vente à crédit, sans encaissement.
+ */
+export interface QuickSaleInput
+  extends Omit<CreateTradeDocumentInput, "kind" | "is_return" | "source_document_id" | "payment"> {
+  payment?: QuickSalePaymentInput | null;
+}
+
+export interface QuickSaleResult {
+  document: TradeDocumentView;
+  lines: TradeLineView[];
+  /** Monnaie rendue au client (0 si le montant exact a été encaissé). */
+  change: number;
+}
+
 export interface TradeApi {
   documents(kind?: TradeKind): Promise<TradeDocumentView[]>;
   get(id: number): Promise<{ document: TradeDocumentView; lines: TradeLineView[] }>;
   create(data: CreateTradeDocumentInput): Promise<TradeDocument>;
+  /** Crée, valide et encaisse une vente comptoir en une seule transaction. */
+  quickSale(data: QuickSaleInput): Promise<QuickSaleResult>;
   update(id: number, data: UpdateTradeDocumentInput): Promise<TradeDocument>;
   validate(id: number): Promise<TradeDocument>;
   cancel(id: number): Promise<TradeDocument>;

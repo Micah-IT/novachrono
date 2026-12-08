@@ -32,6 +32,8 @@ import type {
   InventorySessionView,
   LoginInput,
   LotSalePrice,
+  QuickSaleInput,
+  QuickSaleResult,
   LotSalePriceView,
   MarginReport,
   NewArticle,
@@ -157,6 +159,8 @@ const api: Api = {
       }>,
     create: (data: CreateTradeDocumentInput) =>
       ipcRenderer.invoke("trade:create", data) as Promise<TradeDocument>,
+    quickSale: (data: QuickSaleInput) =>
+      ipcRenderer.invoke("trade:quickSale", data) as Promise<QuickSaleResult>,
     update: (id: number, data: UpdateTradeDocumentInput) =>
       ipcRenderer.invoke("trade:update", id, data) as Promise<TradeDocument>,
     validate: (id: number) => ipcRenderer.invoke("trade:validate", id) as Promise<TradeDocument>,

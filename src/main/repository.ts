@@ -33,6 +33,7 @@ import {
   getTradeDocument,
   listTradeDocuments,
   listTradePayments,
+  quickSale,
   removeTradeDocument,
   removeTradePayment,
   updateTradeDocument,
@@ -88,6 +89,8 @@ import type {
   OpenCashDayInput,
   Packaging,
   Partner,
+  QuickSaleInput,
+  QuickSaleResult,
   ServiceRunInput,
   SetLotSalePriceInput,
   StockEntryInput,
@@ -1065,6 +1068,48 @@ export const repository = {
           document,
         );
         return document;
+      }),
+    quickSale: (data: QuickSaleInput): QuickSaleResult =>
+      transaction(() => {
+        const result = quickSale(getDb(), data);
+        const document = result.document;
+        recordAudit(
+          "create",
+          "trade_document",
+          document.id,
+          `Vente rapide ${document.reference}`,
+          {
+            lines: data.lines.length,
+            payment: data.payment ? "encaissé" : "à crédit",
+            change: result.change,
+          },
+          null,
+          document,
+        );
+        recordAudit(
+          "validate",
+          "trade_document",
+          document.id,
+          `Validation ${document.reference}`,
+          undefined,
+          null,
+          document,
+        );
+        if (data.payment) {
+          const payment = listTradePayments(getDb(), document.id)[0];
+          if (payment) {
+            recordAudit(
+              "add_payment",
+              "trade_payment",
+              payment.id,
+              `Paiement de ${payment.amount} sur ${document.reference}`,
+              { method: payment.method },
+              null,
+              payment,
+            );
+          }
+        }
+        return result;
       }),
     update: (id: number, data: UpdateTradeDocumentInput): TradeDocument =>
       transaction(() => {

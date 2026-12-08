@@ -7,6 +7,7 @@ import {
   cancelTradeDocument,
   convertTradeDocument,
   createTradeDocument,
+  quickSale,
   removeTradeDocument,
   removeTradePayment,
   validateTradeDocument,
@@ -753,4 +754,95 @@ test("la conversion reprend les remises de ligne, la remise globale et la TVA", 
   const line = db.prepare("SELECT * FROM trade_lines WHERE document_id = ?").get(converted.id);
   assert.equal(line.discount_rate, 10);
   db.close();
+});
+
+test("une vente rapide valide, encaisse et rend la monnaie en une seule opération", () => {
+  const db = createDb();
+  receiveStock(db, {
+    article_id: 1,
+    location_id: 1,
+    packaging_id: null,
+    quantity: 5,
+    total_cost: 5000,
+    occurred_at: `${TODAY}T08:00:00.000Z`,
+  });
+
+  const result = quickSale(db, {
+    partner_id: null,
+    location_id: 1,
+    date: TODAY,
+    lines: [{ article_id: 1, packaging_id: null, quantity: 2, unit_price: 1500 }],
+    payment: { received: 5000, method: "cash" },
+  });
+
+  assert.equal(result.document.status, "validated");
+  assert.equal(result.document.payment_status, "paid");
+  assert.equal(result.document.total_amount, 3000);
+  assert.equal(result.document.paid_amount, 3000);
+  assert.equal(result.change, 2000);
+
+  const level = db
+    .prepare(
+      "SELECT COALESCE(SUM(remaining_base), 0) AS qty FROM stock_layers WHERE article_id = 1 AND location_id = 1",
+    )
+    .get();
+  assert.equal(level.qty, 3);
+});
+
+test("une vente rapide refuse un montant remis insuffisant sans créer de document", () => {
+  const db = createDb();
+  receiveStock(db, {
+    article_id: 1,
+    location_id: 1,
+    packaging_id: null,
+    quantity: 5,
+    total_cost: 5000,
+    occurred_at: `${TODAY}T08:00:00.000Z`,
+  });
+
+  assert.throws(
+    () =>
+      quickSale(db, {
+        partner_id: null,
+        location_id: 1,
+        date: TODAY,
+        lines: [{ article_id: 1, packaging_id: null, quantity: 2, unit_price: 1500 }],
+        payment: { received: 1000, method: "cash" },
+      }),
+    /ne couvre pas le total exact/,
+  );
+
+  const docs = db.prepare("SELECT COUNT(*) AS count FROM trade_documents").get();
+  const payments = db.prepare("SELECT COUNT(*) AS count FROM trade_payments").get();
+  const movements = db
+    .prepare("SELECT COUNT(*) AS count FROM stock_movements WHERE kind = 'out'")
+    .get();
+  assert.equal(docs.count, 0);
+  assert.equal(payments.count, 0);
+  assert.equal(movements.count, 0);
+});
+
+test("une vente rapide refuse la vente quand la caisse n'est pas ouverte", () => {
+  const db = createDb();
+  db.prepare("UPDATE cash_days SET status = 'closed' WHERE business_date = ?").run(TODAY);
+  receiveStock(db, {
+    article_id: 1,
+    location_id: 1,
+    packaging_id: null,
+    quantity: 5,
+    total_cost: 5000,
+    occurred_at: `${TODAY}T08:00:00.000Z`,
+  });
+
+  assert.throws(
+    () =>
+      quickSale(db, {
+        partner_id: null,
+        location_id: 1,
+        date: TODAY,
+        lines: [{ article_id: 1, packaging_id: null, quantity: 1, unit_price: 1500 }],
+        payment: { method: "cash" },
+      }),
+    /Aucune journée de caisse/,
+  );
 });

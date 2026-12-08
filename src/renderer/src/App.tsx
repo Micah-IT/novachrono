@@ -28,6 +28,7 @@ import LoginPage from "./components/LoginPage";
 import LotPricesPage from "./components/LotPricesPage";
 import MarginReportPage from "./components/MarginReportPage";
 import PartnersPage from "./components/PartnersPage";
+import QuickSalePage from "./components/QuickSalePage";
 import RolesPage from "./components/RolesPage";
 import StockPage from "./components/StockPage";
 import StockSituationPage from "./components/StockSituationPage";
@@ -52,6 +53,7 @@ type PageKey =
   | "inventory"
   | "purchases"
   | "sales"
+  | "quickSale"
   | "quotes"
   | "purchaseOrders"
   | "lotPrices"
@@ -86,6 +88,7 @@ const navGroups: NavGroup[] = [
   {
     label: "Ventes",
     items: [
+      { key: "quickSale", label: "Vente rapide", permission: "sales.manage" },
       { key: "sales", label: "Ventes", permission: "sales.view" },
       { key: "quotes", label: "Devis", permission: "sales.view" },
     ],
@@ -345,6 +348,9 @@ export default function App() {
     }
     if (current === "quotes") {
       return <TradePage key={current} kind="quote" />;
+    }
+    if (current === "quickSale") {
+      return <QuickSalePage key={current} />;
     }
     if (current === "sales") {
       return <TradePage key={current} kind="sale" />;

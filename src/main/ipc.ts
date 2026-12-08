@@ -316,6 +316,10 @@ export function registerIpc(): void {
     requireTrade(tradePermissionOf(data), "manage");
     return repository.trade.create(data as never);
   });
+  handle("trade:quickSale", (_event, data) => {
+    requirePermission("sales.manage");
+    return repository.trade.quickSale(data as never);
+  });
   handle("trade:update", (_event, id, data) => {
     requireTrade(tradeKindOf(id), "manage");
     return repository.trade.update(id as number, data as never);

@@ -7,6 +7,8 @@ import {
 import type {
   CreateTradeDocumentInput,
   CreateTradePaymentInput,
+  QuickSaleInput,
+  QuickSaleResult,
   TradeDocument,
   TradeDocumentView,
   TradeKind,
@@ -538,6 +540,53 @@ export function createTradeDocument(
     // Les devis et bons de commande n'engagent pas la caisse (pas de mouvement).
     if (input.kind === "purchase" || input.kind === "sale") requireOpenCashDay(db);
     return insertCommercialDraft(db, input);
+  });
+}
+
+/**
+ * Vente comptoir en une seule transaction : brouillon, validation FIFO puis
+ * encaissement du total exact recalculé après découpage des lots.
+ *
+ * Le montant remis par le client ne fixe pas le paiement : seule la part qui
+ * couvre le total exact est enregistrée, le reste est rendu. Si le total exact
+ * dépasse le montant remis, tout est annulé : aucun brouillon orphelin.
+ */
+export function quickSale(db: DatabaseSync, input: QuickSaleInput): QuickSaleResult {
+  return withSavepoint(db, () => {
+    requireOpenCashDay(db);
+    const draft = insertCommercialDraft(db, {
+      ...input,
+      kind: "sale",
+      is_return: false,
+      source_document_id: null,
+      payment: null,
+    });
+    const validated = validateTradeDocument(db, draft.id);
+    let change = 0;
+
+    if (input.payment) {
+      const total = totalTtc(validated);
+      const received =
+        input.payment.received === undefined
+          ? total
+          : roundQuantity(Number(input.payment.received) || 0);
+      if (received + 0.0001 < total) {
+        throw new Error(
+          `Le montant remis (${received.toFixed(2)}) ne couvre pas le total exact (${total.toFixed(2)}).`,
+        );
+      }
+      addTradePayment(db, {
+        document_id: validated.id,
+        amount: total,
+        paid_at: input.payment.paid_at || validated.date,
+        note: input.payment.note,
+        method: input.payment.method,
+      });
+      change = roundQuantity(received - total);
+    }
+
+    const result = getTradeDocument(db, validated.id);
+    return { ...result, change };
   });
 }
 
